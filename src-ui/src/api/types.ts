@@ -39,7 +39,9 @@ export interface HotkeyConfig {
   closeToTray?: boolean;
   /** 收进后台时连 Dock 图标一起收掉（仅 macOS 生效） */
   hideDockIcon?: boolean;
+  /** 这个组合此刻是否真的挂在系统热键表里（和 enabled 是两件事） */
   registered?: boolean;
+  /** 最近一次注册失败的原因，成功时为空 */
   error?: string;
   presets?: { label?: string; accelerator: string; note?: string }[];
   defaultAccelerator?: string;
@@ -170,7 +172,7 @@ export interface AihubApi {
   // ---- 偏好 ----
   setHibernate: (input: HibernateConfig) => Promise<{ ok: boolean; error?: string; hibernate?: HibernateConfig }>;
   setTheme: (theme: string) => Promise<{ ok: boolean; error?: string; theme?: string }>;
-  setHotkey: (input: Partial<HotkeyConfig>) => Promise<{ ok: boolean; error?: string; hotkey?: HotkeyConfig; registered?: boolean }>;
+  setHotkey: (input: Partial<HotkeyConfig>) => Promise<{ ok: boolean; error?: string; hotkey?: HotkeyConfig }>;
   getHotkey: () => Promise<HotkeyConfig>;
 
   // ---- 窗口 ----

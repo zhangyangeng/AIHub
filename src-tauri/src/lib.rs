@@ -28,9 +28,25 @@ use tauri::{Emitter, Manager, WindowEvent};
 use crate::config::Config;
 use crate::views::{ViewManager, MAIN_WINDOW};
 
+/// 唤出键最近一次注册的结果，供设置页显示。
+///
+/// 为什么不在读配置时现问插件：插件的 `is_registered` 要先拿它自己的注册表锁，
+/// 而 `register` / `unregister_all` 是「持着那把锁等主线程执行」——
+/// 主线程上再去拿锁就是死锁（见 register_hotkey 里的注释）。
+/// 而 `config_get_hotkey` / `config_set_hotkey` / `app_get_state` 全在主线程上跑，
+/// 所以只能让 `register_hotkey` 办完之后把结论记在这里，读的时候不再碰插件。
+#[derive(Default, Clone)]
+pub struct HotkeyStatus {
+    /// 键现在是不是真的挂上去了。没启用时也是 false，前端先看 enabled。
+    pub registered: bool,
+    /// 最近一次失败的原因，成功时清空。
+    pub error: Option<String>,
+}
+
 pub struct AppState {
     pub config: Mutex<Config>,
     pub views: Mutex<ViewManager>,
+    pub hotkey: Mutex<HotkeyStatus>,
     /// 「唤出时强制置顶」现在是不是真的加在窗口上。
     ///
     /// 只有它为 true 才需要去摘。没有这一位的时候每次失焦都无条件调一次摘置顶，
@@ -212,6 +228,17 @@ pub fn request_layout(app: &tauri::AppHandle) {
 /// 返回注册失败的原因，供设置面板显示——**注册失败必须让用户看见**：
 /// 快捷键被别的程序占了是很常见的事，静默失败会让人以为是应用坏了。
 pub fn register_hotkey(app: &tauri::AppHandle, accelerator: &str, enabled: bool) -> Option<String> {
+    let error = register_hotkey_inner(app, accelerator, enabled);
+    // 结论只在这一层落一次：下面转发到主线程时走的是 inner，不会重复写。
+    if let Some(state) = app.try_state::<AppState>() {
+        let mut status = state.hotkey.lock().expect("hotkey 锁中毒");
+        status.registered = error.is_none() && enabled && !accelerator.trim().is_empty();
+        status.error = error.clone();
+    }
+    error
+}
+
+fn register_hotkey_inner(app: &tauri::AppHandle, accelerator: &str, enabled: bool) -> Option<String> {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
     // 注册表的增删只能在主线程上做。插件里的 `unregister_all()` 是**先拿锁、
@@ -224,7 +251,7 @@ pub fn register_hotkey(app: &tauri::AppHandle, accelerator: &str, enabled: bool)
         let (tx, rx) = std::sync::mpsc::channel();
         if app
             .run_on_main_thread(move || {
-                let _ = tx.send(register_hotkey(&handle, &acc, enabled));
+                let _ = tx.send(register_hotkey_inner(&handle, &acc, enabled));
             })
             .is_err()
         {
@@ -254,8 +281,16 @@ pub fn register_hotkey(app: &tauri::AppHandle, accelerator: &str, enabled: bool)
     }) {
         Ok(()) => None,
         Err(err) => {
-            let msg = format!("快捷键 {acc} 注册失败（多半是被别的程序占用了）：{err}");
-            eprintln!("[aihub] {msg}");
+            // 插件把底层错误整个 to_string 了，`AlreadyRegistered` 会带上一串
+            // `HotKey { mods: …, key: …, id: … }` 的 Debug 尾巴——那个 id 是插件
+            // 内部编号，用户看了只会更困惑。设置页只给结论，原文留给日志。
+            let raw = err.to_string();
+            let msg = if raw.contains("already registered") {
+                format!("快捷键 {acc} 没能注册上：被别的程序占用了")
+            } else {
+                format!("快捷键 {acc} 没能注册上：系统不接受这个组合")
+            };
+            eprintln!("[aihub] 快捷键 {acc} 注册失败：{raw}");
             Some(msg)
         }
     }
@@ -910,6 +945,7 @@ pub fn run() {
         .manage(AppState {
             config: Mutex::new(config),
             views: Mutex::new(ViewManager::default()),
+            hotkey: Mutex::new(HotkeyStatus::default()),
             pinned: AtomicBool::new(false),
             pin_epoch: AtomicU64::new(0),
             pin_released_at: AtomicU64::new(0),

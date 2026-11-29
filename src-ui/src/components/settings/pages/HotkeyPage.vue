@@ -30,7 +30,9 @@ const hintText = computed(() => {
     return '已生效：在任何程序里按 ' + prettyAccel(acc.value) + ' 都能唤出窗口'
       + (hk.value.pinTop !== false ? '（带置顶）' : '') + '。';
   }
-  return '没有注册成功：' + (hk.value.error || '这个组合键可能被其它程序占用了') + '。换一个试试。';
+  // 后端给的是完整一句（含底层原因），再套一层「没有注册成功」就重复了
+  if (hk.value.error) return hk.value.error + '。换一个试试。';
+  return '没有注册成功：这个组合键可能被其它程序占用了。换一个试试。';
 });
 
 const hintKind = computed(() => {
@@ -40,11 +42,17 @@ const hintKind = computed(() => {
 
 async function applyHotkey(patch: Partial<HotkeyConfig>): Promise<boolean> {
   const res = await api.setHotkey(patch);
-  if (!res || !res.ok) {
-    toast((res && res.error) || '快捷键设置失败', true);
+  if (!res) {
+    toast('快捷键设置失败', true);
     return false;
   }
+  // 注册失败时配置也已经写进去了，所以照样回填——
+  // 否则页面还挂着上一条键，跟实际配置对不上，再改一次还会从错误的值出发。
   appStore.apply({ ...appStore.$state, hotkey: res.hotkey || appStore.hotkey });
+  if (!res.ok) {
+    toast(res.error || '快捷键设置失败', true);
+    return false;
+  }
   return true;
 }
 

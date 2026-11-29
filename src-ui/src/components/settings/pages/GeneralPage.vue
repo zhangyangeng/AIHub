@@ -49,8 +49,11 @@ async function setDevtools(on: boolean) {
 
 async function setHotkey(patch: Partial<HotkeyConfig>) {
   const res = await api.setHotkey(patch);
-  if (!res || !res.ok) return toast((res && res.error) || '设置失败', true);
+  if (!res) return toast('设置失败', true);
+  // 唤出键注册失败时 ok 也是 false，但托盘这些开关本身已经写进配置了——
+  // 不回填的话开关会弹回原位，看着像点不动。
   appStore.apply({ ...appStore.$state, hotkey: res.hotkey || appStore.hotkey });
+  if (!res.ok) toast(res.error || '设置失败', true);
 }
 </script>
 

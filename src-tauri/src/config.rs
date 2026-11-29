@@ -24,6 +24,15 @@ pub const HIBERNATE_CHOICES: [u32; 6] = [5, 10, 15, 30, 60, 120];
 pub const HIBERNATE_DEFAULT_MINUTES: u32 = 30;
 pub const HOTKEY_DEFAULT: &str = "Alt+Space";
 
+/// 设置页「常用」那一排快捷方式：(加速键, 悬停说明)。
+///
+/// 不放 label：显示名由前端 `prettyAccel` 统一格式化（各平台修饰键写法不一样），
+/// 这里再写一份中文名就会跟键帽上的字对不上。
+pub const HOTKEY_PRESETS: [(&str, &str); 2] = [
+    (HOTKEY_DEFAULT, "默认，最顺手；也最容易和输入法撞"),
+    ("Ctrl+Shift+Space", "三个键一起按，基本不会撞"),
+];
+
 fn default_true() -> bool {
     true
 }

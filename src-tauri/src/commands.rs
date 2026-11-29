@@ -62,6 +62,32 @@ where
 // 状态
 // ---------------------------------------------------------------------------
 
+/// 前端要的唤出键视图：配置本身 + 现在到底挂上没有 + 常用预设。
+///
+/// 配置里的东西只是「用户想要的」，跟「系统真给了」是两回事，中间隔着热键表那一关。
+/// `registered` / `error` 取自 `register_hotkey` 办完后留下的记录——不能在这里现查插件，
+/// 那会撞上它「持锁等主线程」的死锁（见 AppState::hotkey 的注释）。
+fn hotkey_view(app: &AppHandle, hk: &config::HotkeyConfig) -> serde_json::Value {
+    let status = app.state::<AppState>().hotkey.lock().expect("hotkey 锁中毒").clone();
+    let presets: Vec<serde_json::Value> = config::HOTKEY_PRESETS
+        .iter()
+        .map(|(acc, note)| serde_json::json!({ "accelerator": acc, "note": note }))
+        .collect();
+    serde_json::json!({
+        "enabled": hk.enabled,
+        "accelerator": hk.accelerator,
+        "action": hk.action,
+        "pinTop": hk.pin_top,
+        "closeToTray": hk.close_to_tray,
+        "tray": hk.tray,
+        "hideDockIcon": hk.hide_dock_icon,
+        "registered": status.registered && hk.enabled,
+        "error": status.error,
+        "presets": presets,
+        "defaultAccelerator": config::HOTKEY_DEFAULT,
+    })
+}
+
 /// 给外壳的完整状态快照，字段名对齐 Electron 版 buildState()。
 pub fn state_payload(app: &AppHandle, config: &Config) -> serde_json::Value {
     let state = app.state::<AppState>();
@@ -84,7 +110,7 @@ pub fn state_payload(app: &AppHandle, config: &Config) -> serde_json::Value {
             "minutes": config.hibernate.minutes,
         },
         "theme": config.theme,
-        "hotkey": config.hotkey,
+        "hotkey": hotkey_view(app, &config.hotkey),
         "hibernated": hibernated,
         // v4 新增
         "alwaysOnTop": config.always_on_top,
@@ -759,12 +785,13 @@ pub fn config_set_hotkey(app: AppHandle, input: HotkeyInput) -> serde_json::Valu
     // 非 macOS 上没有 Dock 这回事，但变量留着会报 unused
     #[cfg(not(target_os = "macos"))]
     let _ = dock_switch;
-    serde_json::json!({ "ok": error.is_none(), "hotkey": cfg.hotkey, "error": error })
+    serde_json::json!({ "ok": error.is_none(), "hotkey": hotkey_view(&app, &cfg.hotkey), "error": error })
 }
 
 #[tauri::command]
 pub fn config_get_hotkey(app: AppHandle) -> serde_json::Value {
-    serde_json::json!(app.state::<AppState>().snapshot().hotkey)
+    let cfg = app.state::<AppState>().snapshot();
+    hotkey_view(&app, &cfg.hotkey)
 }
 
 // ---------------------------------------------------------------------------
