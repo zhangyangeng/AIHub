@@ -23,9 +23,10 @@ if [ "$(uname -s)" != "Darwin" ]; then
 fi
 
 LABEL="io.github.wrysmile.aihub"
+BUNDLE_ID="io.github.wrysmile.aihub"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 CONFIG="$HOME/Library/Application Support/Aihub/config.json"
-VIEWS="$HOME/Library/Application Support/Aihub/WebViews"
+APP_NAME="Aihub"
 
 fail=0
 pass() { echo "  ✓ $1"; }
@@ -35,6 +36,60 @@ note() { echo "    $1"; }
 # 从一个 plist / json 里取 keypath，取不到就输出空（plutil 会往 stderr 抱怨）
 pick() {
   plutil -extract "$2" raw -o - "$1" 2>/dev/null || true
+}
+
+# ---------------------------------------------------------------------------
+# 窗口可见性探针
+#
+# 系统没有现成的命令行工具能问「这个 pid 现在有窗口显示在屏幕上」：
+#   - lsappinfo 的 -only visible 在当前 macOS 上不受支持，只会回一堆 [ NULL ]
+#   - System Events 的 count windows 要辅助功能权限，SSH 会话里会报 -25211
+# 所以编译一个 30 行的 CGWindowList 探针，编一次缓存起来。判据是「屏幕上、
+# 宽高都 >= 200pt 的窗口」：
+#   - 菜单栏 / 提示条那种 1512x33 的窄条不算
+#   - 开了置顶时窗口会被抬到 layer=5，不能只看 layer 0（踩过）
+# ---------------------------------------------------------------------------
+WPROBE="${TMPDIR:-/tmp}/aihub-wprobe"
+build_probe() {
+  [ -x "$WPROBE" ] && return 0
+  # swiftc 不一定在 PATH 里，得让 xcrun 去 CommandLineTools 里找
+  command -v xcrun >/dev/null 2>&1 || return 1
+  xcrun --find swiftc >/dev/null 2>&1 || return 1
+  cat > "$WPROBE.swift" <<'SWIFT'
+import Foundation
+import CoreGraphics
+
+let pid = Int32(CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "-1") ?? -1
+guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+    print("ERR"); exit(2)
+}
+var n = 0
+for w in info {
+    guard (w[kCGWindowOwnerPID as String] as? Int32) == pid else { continue }
+    let b = w[kCGWindowBounds as String] as? [String: Any] ?? [:]
+    let width = (b["Width"] as? Double) ?? 0
+    let height = (b["Height"] as? Double) ?? 0
+    guard width >= 200, height >= 200 else { continue }
+    n += 1
+}
+print(n)
+exit(0)
+SWIFT
+  xcrun swiftc -O "$WPROBE.swift" -o "$WPROBE" >/dev/null 2>&1
+}
+
+# 返回该 pid 在屏窗口数；探针不可用时返回空
+on_screen() {
+  [ -x "$WPROBE" ] || return 0
+  "$WPROBE" "$1" 2>/dev/null | tail -1
+}
+
+# 应用名下挂着的 WebKit 页面进程数。外壳自己占 1 个，每多一个站点视图就多 1 个。
+# 这是「有没有提前建站点视图」唯一可靠的信号：
+# `~/Library/Application Support/Aihub/WebViews/*` 是每个站点一份、跨次启动
+# 一直留着的目录，数它的个数只会数到上次的残留（踩过，误报过一次）。
+page_procs() {
+  lsappinfo list 2>/dev/null | grep -c "\"$APP_NAME Web Content\""
 }
 
 echo "== 配置 =="
@@ -129,6 +184,10 @@ if [ "${1:-}" = "--launch" ]; then
     exit 1
   fi
 
+  if ! build_probe; then
+    note "没有 xcrun/swiftc，窗口可见性改用 WebKit 页面进程数判断（装 Xcode 命令行工具后更准）"
+  fi
+
   # 已经在跑的那一份会让 bootstrap 起来的实例被单实例插件顶掉，
   # 量到的是旧进程的窗口状态，测不出「自启是不是静默」。
   if pgrep -f "$EXE" >/dev/null 2>&1; then
@@ -158,48 +217,54 @@ if [ "${1:-}" = "--launch" ]; then
   else
     pass "进程已启动（pid $pid）"
 
-    sleep 1
-    # lsappinfo 比 System Events 稳：收掉 Dock 之后应用是 Accessory 状态，
-    # AppleScript 有时压根找不到这个进程
-    vis="$(lsappinfo info -only visible "$pid" 2>/dev/null || true)"
-    case "$vis" in
-      *"=true"*) bad "窗口露脸了 —— 自启应该只留菜单栏图标，不该抢焦点" ;;
-      *"=false"*) pass "窗口不可见（静默进后台）" ;;
-      *) bad "读不到窗口可见性（lsappinfo 输出：${vis:-空}）" ;;
-    esac
+    # 外壳本身要加载，站点视图是等唤出才建的，给几秒让启动流程走完
+    sleep 3
+    pages="$(page_procs)"
+    windows="$(on_screen "$pid")"
 
-    views=0
-    [ -d "$VIEWS" ] && views="$(ls -1 "$VIEWS" | wc -l | tr -d ' ')"
-    if [ "$views" -eq 0 ]; then
-      pass "没有提前建站点视图（0 个，省内存的意图对得上）"
+    if [ -n "$windows" ]; then
+      if [ "$windows" -eq 0 ]; then
+        pass "窗口没有显示在屏幕上（静默进后台）"
+      else
+        bad "有 $windows 个窗口显示在屏幕上 —— 自启应该只留菜单栏图标，不该抢焦点"
+      fi
     else
-      bad "建了 $views 个站点视图 —— 自启时应该等第一次唤出再建"
+      note "跳过窗口检查（探针不可用）"
+    fi
+
+    # 外壳自己 1 个；多出来的一定是站点视图
+    if [ "$pages" -le 1 ]; then
+      pass "没有提前建站点视图（WebKit 页面进程 $pages 个，只有外壳）"
+    else
+      bad "建了站点视图（WebKit 页面进程 $pages 个，外壳只占 1 个）—— 自启时应该等第一次唤出再建"
     fi
 
     echo "== 唤出 =="
     # 第二实例走单实例插件那条路：把已有窗口叫出来，自己退出
     "$EXE" >/dev/null 2>&1 &
-    sleep 4
+    sleep 5
 
-    vis="$(lsappinfo info -only visible "$pid" 2>/dev/null || true)"
-    case "$vis" in
-      *"=true"*) pass "窗口被唤出" ;;
-      *) bad "唤出后窗口仍不可见（${vis:-读不到}）" ;;
-    esac
+    windows="$(on_screen "$pid")"
+    if [ -n "$windows" ]; then
+      if [ "$windows" -ge 1 ]; then
+        pass "窗口被唤出（屏上 $windows 个）"
+      else
+        bad "唤出后窗口仍不在屏幕上"
+      fi
+    fi
 
-    views=0
-    [ -d "$VIEWS" ] && views="$(ls -1 "$VIEWS" | wc -l | tr -d ' ')"
-    if [ "$views" -gt 0 ]; then
-      pass "唤出后补建了 $views 个站点视图"
+    pages_now="$(page_procs)"
+    if [ "$pages_now" -gt "$pages" ]; then
+      pass "唤出后补建了站点视图（页面进程 $pages → $pages_now）"
     else
-      bad "唤出后仍然没有站点视图 —— 布局没补上"
+      bad "唤出后没有补建站点视图（页面进程仍是 $pages_now 个）—— 布局没补上"
     fi
   fi
 
   echo "== 收尾 =="
   launchctl bootout "gui/$UID/$LABEL" >/dev/null 2>&1 || true
   pass "已从 launchd 卸载（plist 保留，开关状态不变）"
-  note "进程不杀：它就是正常该一直跑着的那一份"
+  note "bootout 会连带结束这份进程，这是预期行为，不是脚本杀的"
 fi
 
 echo

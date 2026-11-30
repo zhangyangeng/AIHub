@@ -194,6 +194,14 @@ pub fn relayout(app: &tauri::AppHandle) {
     );
 }
 
+/// 自启静默启动期间压住所有布局请求。
+///
+/// 窗口即使以 `.visible(false)` 创建，**创建过程本身就会触发一次 `Resized`**，
+/// 而那个回调无条件 `request_layout`。只靠启动线程里那句 `if !from_autostart`
+/// 挡不住它，站点视图照样会在开机那一刻全建起来——自启省内存就白省了。
+/// 第一次唤出时放开（见 `summon_window`）。
+static LAYOUT_SUPPRESSED: AtomicBool = AtomicBool::new(false);
+
 /// 布局请求的发送端。
 ///
 /// 所有布局都必须从后台线程驱动（add_child 会阻塞等主线程，见 relayout 的注释），
@@ -216,6 +224,10 @@ fn spawn_layout_thread(app: tauri::AppHandle) -> std::sync::mpsc::Sender<()> {
 
 /// 请求一次重排（非阻塞，可以安全地从主线程调用）。
 pub fn request_layout(app: &tauri::AppHandle) {
+    // 自启静默启动期间一律不排：窗口是藏着的，排出来只有代价没有收益
+    if LAYOUT_SUPPRESSED.load(Ordering::SeqCst) {
+        return;
+    }
     if let Some(queue) = app.try_state::<LayoutQueue>() {
         let _ = queue.0.send(());
     }
@@ -647,6 +659,8 @@ pub(crate) fn summon_window(app: &tauri::AppHandle) {
 
     // 静默启动时没跑第一次布局（见 setup 里的 boot 线程），站点视图要等到
     // 这一刻才建。已经建过的再走一次也无妨：relayout 只算差异，尺寸没变就空转。
+    // 之前被压住的布局请求（resize 事件）也在这里一起放开。
+    LAYOUT_SUPPRESSED.store(false, Ordering::SeqCst);
     request_layout(app);
 
     // 注意这跟常驻置顶（config.always_on_top）是两件事——
@@ -917,6 +931,7 @@ pub fn run() {
     // 被系统启动项拉起来的那一份。下面所有「要不要露脸」的判断都看它，
     // 别去猜——手动双击和开机自动跑必须长得不一样。
     let from_autostart = autostart::launched_by_autostart();
+    LAYOUT_SUPPRESSED.store(from_autostart, Ordering::SeqCst);
 
     let mut config = config::load();
     // 上次删服务时勾了「清除登录数据」的，现在目录没被占用，可以真的删了
