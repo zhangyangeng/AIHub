@@ -233,6 +233,9 @@ pub fn request_layout(app: &tauri::AppHandle) {
     }
 }
 
+/// 唤出键的失败日志只报第一次：定时重试会一直失败下去，不能每 10 秒刷一行。
+static HOTKEY_ERR_REPORTED: AtomicBool = AtomicBool::new(false);
+
 /// 注册全局快捷键（老板键）。
 ///
 /// Electron 用 `globalShortcut.register`，Tauri 走 global-shortcut 插件。
@@ -292,7 +295,10 @@ fn register_hotkey_inner(app: &tauri::AppHandle, accelerator: &str, enabled: boo
         }
         toggle_window(&handle);
     }) {
-        Ok(()) => None,
+        Ok(()) => {
+            HOTKEY_ERR_REPORTED.store(false, Ordering::Relaxed);
+            None
+        }
         Err(err) => {
             // 插件把底层错误整个 to_string 了，`AlreadyRegistered` 会带上一串
             // `HotKey { mods: …, key: …, id: … }` 的 Debug 尾巴——那个 id 是插件
@@ -303,7 +309,10 @@ fn register_hotkey_inner(app: &tauri::AppHandle, accelerator: &str, enabled: boo
             } else {
                 format!("快捷键 {acc} 没能注册上：系统不接受这个组合")
             };
-            eprintln!("[aihub] 快捷键 {acc} 注册失败：{raw}");
+            // 定时重试会反复失败，同一件事只报一次，别每 10 秒刷一行
+            if !HOTKEY_ERR_REPORTED.swap(true, Ordering::Relaxed) {
+                eprintln!("[aihub] 快捷键 {acc} 注册失败：{raw}");
+            }
             Some(msg)
         }
     }
@@ -418,20 +427,63 @@ pub struct ShortcutSync(pub std::sync::mpsc::Sender<()>);
 /// 安然结束、放锁，之后工作线程再怎么拆装都不会和回调撞上。
 fn spawn_shortcut_sync_worker(app: tauri::AppHandle) -> std::sync::mpsc::Sender<()> {
     let (tx, rx) = std::sync::mpsc::channel::<()>();
-    std::thread::spawn(move || {
-        while rx.recv().is_ok() {
-            // 焦点切换会连发好几次请求；等一小会儿把攒下的单子合成一次，
-            // 免得系统级快捷键被反复拆装。
-            std::thread::sleep(SHORTCUT_SYNC_DEBOUNCE);
-            while rx.try_recv().is_ok() {}
-            apply_settings_shortcut(&app);
+    std::thread::spawn(move || loop {
+        // 唤出键没注册上时带超时等：到点回头再试一次（原因见 retry_hotkey）。
+        // 注册成功走的是无超时阻塞，和没有重试时一模一样，一次唤醒都不会多出来。
+        if hotkey_needs_retry(&app) {
+            match rx.recv_timeout(HOTKEY_RETRY_INTERVAL) {
+                Ok(()) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => retry_hotkey(&app),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        } else if rx.recv().is_err() {
+            break;
         }
+        // 焦点切换会连发好几次请求；等一小会儿把攒下的单子合成一次，
+        // 免得系统级快捷键被反复拆装。
+        std::thread::sleep(SHORTCUT_SYNC_DEBOUNCE);
+        while rx.try_recv().is_ok() {}
+        apply_settings_shortcut(&app);
     });
     tx
 }
 
 /// 焦点事件密集时用来合并请求的等待时间。
 const SHORTCUT_SYNC_DEBOUNCE: Duration = Duration::from_millis(40);
+
+/// 唤出键没注册上时，隔多久回头再试一次。
+///
+/// 系统只回「这次注册成没成」，不会通知「那个组合刚刚被谁放开了」，
+/// 所以只能自己定时回头看。代价只落在失败态：注册成功时走的是无超时阻塞。
+const HOTKEY_RETRY_INTERVAL: Duration = Duration::from_secs(10);
+
+/// 唤出键现在是不是「开着，但没注册上」。只有这种状态才需要回头重试。
+fn hotkey_needs_retry(app: &tauri::AppHandle) -> bool {
+    let state = app.state::<AppState>();
+    let cfg = state.snapshot();
+    if !cfg.hotkey.enabled || cfg.hotkey.accelerator.trim().is_empty() {
+        return false;
+    }
+    let status = state.hotkey.lock().expect("hotkey 锁中毒");
+    !status.registered && status.error.is_some()
+}
+
+/// 回头再注册一次唤出键。
+///
+/// 开机自启时最容易被别的程序抢先：两边都自启，谁先起来谁拿到组合，后起来的
+/// 那个就注册不上。等对方退出，系统会把组合放出来，但不会通知我们——所以只能
+/// 隔一会儿自己再试。成功一次这条路径就彻底静默了（见 hotkey_needs_retry）。
+fn retry_hotkey(app: &tauri::AppHandle) {
+    let cfg = app.state::<AppState>().snapshot();
+    if !cfg.hotkey.enabled || cfg.hotkey.accelerator.trim().is_empty() {
+        return;
+    }
+    if register_hotkey(app, &cfg.hotkey.accelerator, true).is_none() {
+        eprintln!("[aihub] 唤出键 {} 重新注册成功", cfg.hotkey.accelerator);
+        // 设置页那句「被别的程序占用了」得跟着消失
+        broadcast(app);
+    }
+}
 
 /// 请求一次「设置面板」快捷键的对齐。
 ///
