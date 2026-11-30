@@ -163,8 +163,6 @@ function Get-TreeStats {
     <#
       私有工作集才是任务管理器「内存」列的口径（mem-probe.ps1 里有完整说明），
       这里只取合计，够对比「静默启动 vs 唤出后」了。
-      站点视图靠命令行里的 --user-data-dir=...\WebViews\<id> 认，
-      Tauri 版每个站点一个数据目录，所以这个正则不会误伤外壳进程。
     #>
     param([int]$RootPid)
 
@@ -175,22 +173,37 @@ function Get-TreeStats {
 
     $tree = Get-AppTree -RootPid $RootPid
     $private = 0
-    $views = @{}
-    $shellProcs = 0
     foreach ($p in $tree) {
         $procId = [int]$p.ProcessId
         if ($perf.ContainsKey($procId)) { $private += [int64]$perf[$procId].WorkingSetPrivate }
-        $cmd = [string]$p.CommandLine
-        $m = [regex]::Match($cmd, '[\\/]WebViews[\\/]([^\\/"]+)')
-        if ($m.Success) { $views[$m.Groups[1].Value] = $true } else { $shellProcs++ }
     }
     return @{
         Pids      = @($tree | ForEach-Object { [int]$_.ProcessId })
         Count     = @($tree).Count
         PrivateMB = [math]::Round($private / $MB, 1)
-        Views     = @($views.Keys)
-        ShellProc = $shellProcs
     }
+}
+
+function Get-CreatedViews {
+    <#
+      站点视图建了几个，只能问应用自己。从进程命令行里认不出来：Windows 上所有 webview
+      共用 `Local\<identifier>\EBWebView` 一个 WebView2 数据目录（partition_dir 只在
+      tauri-runtime-wry 里当 WebContext 的 map key 用，不落到 --user-data-dir 上），
+      所以按 `WebViews\<id>` 去捞永远是 0 个，会给出「静默没建视图」的假 PASS。
+      relayout 每次新建都会往 stderr 打一行 `[aihub] 新建站点视图: ["deepseek"]`，
+      启动时用 -RedirectStandardError 接住它，这句日志就是唯一可靠的信号。
+    #>
+    param([string]$LogPath)
+
+    if (-not (Test-Path $LogPath)) { return @() }
+    $last = Get-Content $LogPath -Encoding UTF8 -ErrorAction SilentlyContinue |
+        Where-Object { $_ -match '新建站点视图' } | Select-Object -Last 1
+    if (-not $last) { return @() }
+    $m = [regex]::Match($last, '\[(.*)\]')
+    if (-not $m.Success) { return @() }
+    $inner = $m.Groups[1].Value.Trim()
+    if ($inner -eq '') { return @() }
+    return @($inner -split ',' | ForEach-Object { $_.Trim().Trim('"') })
 }
 
 function Get-WindowTitle {
@@ -346,8 +359,19 @@ else {
 
 if ($Launch -and $appExe) {
     Write-Host ''
+    # PowerShell 5.1 的 Start-Process 带重定向时会重建环境块，而它内部那个字典不区分
+    # 大小写：环境里同时存在 HTTPS_PROXY 和 https_proxy 就直接抛「已添加项」，
+    # 应用根本拉不起来（现象是脚本报 Start-Process 失败，跟自启无关）。
+    # 两份值一样，删掉小写那份即可，子进程照样能读到代理；只动本进程，不改系统。
+    foreach ($dup in @('https_proxy', 'http_proxy', 'no_proxy', 'all_proxy')) {
+        if (Test-Path "Env:$dup") { Remove-Item "Env:$dup" -ErrorAction SilentlyContinue }
+    }
+
     Write-Host "用 $AutostartFlag 拉起，等 $WaitSec 秒…" -ForegroundColor DarkGray
-    Start-Process -FilePath $appExe -ArgumentList $AutostartFlag | Out-Null
+    # 接住 stderr：站点视图建没建，只有应用自己打的那行日志说得准（见 Get-CreatedViews）
+    $errLog = Join-Path $env:TEMP ("aihub-autostart-{0}.log" -f $PID)
+    Remove-Item $errLog -ErrorAction SilentlyContinue
+    Start-Process -FilePath $appExe -ArgumentList $AutostartFlag -RedirectStandardError $errLog | Out-Null
 
     $target = $null
     $deadline = (Get-Date).AddSeconds($WaitSec)
@@ -376,11 +400,22 @@ if ($Launch -and $appExe) {
         }
 
         $stats = Get-TreeStats -RootPid $target.Pid
-        if ($stats.Views.Count -eq 0) {
-            Add-Result PASS '站点视图没有提前建' ("进程树 {0} 个，私有 {1} MB，0 个站点视图" -f $stats.Count, $stats.PrivateMB)
+
+        # 外壳起没起来，是后面所有站点视图断言的前提。从受限环境（沙箱、作业对象）
+        # 启动时 WebView2 建不出渲染进程，应用会卡在建外壳那一步，这时「没建站点
+        # 视图」是假象——先把它点出来，别让人照着 FAIL 去查布局代码。
+        $logText = ''
+        if (Test-Path $errLog) { $logText = Get-Content $errLog -Raw -Encoding UTF8 -ErrorAction SilentlyContinue }
+        if ($logText -notmatch '外壳 webview 已创建') {
+            Add-Result WARN '外壳 webview' '日志里没有「外壳 webview 已创建」—— 应用可能没起界面（从受限环境启动时常见），下面站点视图的结论不可信，换成自己的终端重跑'
+        }
+
+        $views0 = @(Get-CreatedViews -LogPath $errLog)
+        if ($views0.Count -eq 0) {
+            Add-Result PASS '站点视图没有提前建' ("进程树 {0} 个，私有 {1} MB，没有『新建站点视图』日志" -f $stats.Count, $stats.PrivateMB)
         }
         else {
-            Add-Result FAIL '站点视图没有提前建' ("静默启动就建了 {0} 个站点视图（{1}）—— 开机那会儿最不该抢的内存被抢了" -f $stats.Views.Count, ($stats.Views -join ', '))
+            Add-Result FAIL '站点视图没有提前建' ("静默启动就建了 {0} 个站点视图（{1}）—— 开机那会儿最不该抢的内存被抢了" -f $views0.Count, ($views0 -join ', '))
         }
 
         if ($Summon) {
@@ -400,11 +435,13 @@ if ($Launch -and $appExe) {
             $stats2 = Get-TreeStats -RootPid $target.Pid
             $panes = 0
             if ($cfg -and $cfg.PSObject.Properties['panes']) { $panes = @($cfg.panes).Count }
-            if ($stats2.Views.Count -gt 0) {
-                Add-Result PASS '唤出后补建了站点视图' ("{0} 个（{1}），私有 {2} MB" -f $stats2.Views.Count, ($stats2.Views -join ', '), $stats2.PrivateMB)
+            $views1 = @(Get-CreatedViews -LogPath $errLog)
+            $fresh = @($views1 | Where-Object { $views0 -notcontains $_ })
+            if ($fresh.Count -gt 0) {
+                Add-Result PASS '唤出后补建了站点视图' ("{0} 个（{1}），私有 {2} MB" -f $fresh.Count, ($fresh -join ', '), $stats2.PrivateMB)
             }
             elseif ($panes -gt 0) {
-                Add-Result FAIL '唤出后补建了站点视图' ("配置里有 {0} 栏要显示，但一个站点视图都没建出来 —— request_layout 没生效，或者这个环境里外壳根本没加载成功" -f $panes)
+                Add-Result FAIL '唤出后补建了站点视图' ("配置里有 {0} 栏要显示，但日志里没有新的『新建站点视图』—— 若上面已警告外壳没起来，先解决那个再查布局" -f $panes)
             }
             else {
                 Add-Result INFO '唤出后补建了站点视图' '配置里没有要显示的栏，跳过'
