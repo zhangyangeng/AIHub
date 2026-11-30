@@ -110,6 +110,14 @@ export const api: AihubApi = {
   exportLogin: (password) => asResult(invoke('login_export', { password: String(password || '') })),
   importLogin: (options) => asResult(invoke('login_import', { options: options || {} })),
 
+  // ---- WebDAV 配置同步 ----
+  getWebdavCredential: () => invoke('webdav_get_credential'),
+  saveWebdavCredential: (cred) => asResult(invoke('webdav_save_credential', { cred: cred || {} })),
+  webdavTest: (cred) => asResult(invoke('webdav_test', { cred: cred || {} })),
+  webdavUpload: (cred) => asResult(invoke('webdav_upload', { cred: cred || {} })),
+  webdavDownload: (cred) => asResult(invoke('webdav_download', { cred: cred || {} })),
+  webdavCloudInfo: (cred) => asResult(invoke('webdav_cloud_info', { cred: cred || {} })),
+
   // ---- 更新 ----
   checkUpdate: () => invoke('update_check'),
   installUpdate: () => invoke('update_install'),

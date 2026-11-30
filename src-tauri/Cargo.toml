@@ -40,6 +40,10 @@ base64 = "0.22"
 # 和 tauri 用的是同一个 cookie crate（tauri_runtime 再导出的就是它），
 # 版本必须落在同一个 semver 区间，否则 set_cookie 的类型对不上。
 cookie = "0.18"
+# 配置多端同步（src/webdav.rs）：把 config.json 备份到坚果云 / Nextcloud 等
+# 任意标准 WebDAV 服务。reqwest_dav 底层是 reqwest，默认走 rustls，
+# Windows 上不会像 native-tls 那样被 OpenSSL 卡住。
+reqwest_dav = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = [

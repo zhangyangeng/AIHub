@@ -122,6 +122,27 @@ export interface LoginImportResult {
   error?: string;
 }
 
+/** WebDAV 凭据（与 src-tauri/src/webdav.rs 的 WebdavCredential 对应） */
+export interface WebdavCredential {
+  url: string;
+  username: string;
+  password: string;
+}
+
+/** WebDAV 同步操作结果（与 webdav.rs 的 SyncResult 对应） */
+export interface WebdavSyncResult {
+  ok: boolean;
+  error?: string;
+  message?: string;
+}
+
+/** 云端配置信息（用于下载前展示更新时间） */
+export interface WebdavCloudInfo {
+  ok: boolean;
+  syncedAt?: string;
+  error?: string;
+}
+
 /** 更新进度事件 */
 export interface UpdateProgress {
   phase: 'downloading' | 'closing';
@@ -187,6 +208,14 @@ export interface AihubApi {
   // ---- 登录迁移 ----
   exportLogin: (password: string) => Promise<LoginExportResult>;
   importLogin: (options: { file?: string; password?: string; dryRun?: boolean }) => Promise<LoginImportResult>;
+
+  // ---- WebDAV 配置同步 ----
+  getWebdavCredential: () => Promise<WebdavCredential>;
+  saveWebdavCredential: (cred: WebdavCredential) => Promise<{ ok: boolean; error?: string }>;
+  webdavTest: (cred: WebdavCredential) => Promise<WebdavSyncResult>;
+  webdavUpload: (cred: WebdavCredential) => Promise<WebdavSyncResult>;
+  webdavDownload: (cred: WebdavCredential) => Promise<WebdavSyncResult>;
+  webdavCloudInfo: (cred: WebdavCredential) => Promise<WebdavCloudInfo>;
 
   // ---- 更新 ----
   checkUpdate: () => Promise<UpdateInfo>;

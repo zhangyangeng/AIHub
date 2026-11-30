@@ -1149,6 +1149,71 @@ pub async fn login_import(app: AppHandle, options: serde_json::Value) -> CmdResu
         .map_err(|e| format!("导入任务异常退出：{e}"))?
 }
 
+// ---------------------------------------------------------------------------
+// 配置多端同步（实现在 src/webdav.rs）
+// ---------------------------------------------------------------------------
+
+/// 读取本机已保存的 WebDAV 凭据。纯读本地文件，不用 spawn_blocking。
+#[tauri::command]
+pub fn webdav_get_credential() -> crate::webdav::WebdavCredential {
+    crate::webdav::load_credential()
+}
+
+/// 保存 WebDAV 凭据。写本地文件，快，同步命令即可。
+#[tauri::command]
+pub fn webdav_save_credential(cred: crate::webdav::WebdavCredential) -> CmdResult<()> {
+    crate::webdav::save_credential_blocking(cred)
+}
+
+/// 测试连接。要走网络，丢进 spawn_blocking，别占异步运行时的工作线程。
+#[tauri::command]
+pub async fn webdav_test(cred: crate::webdav::WebdavCredential) -> crate::webdav::SyncResult {
+    match tauri::async_runtime::spawn_blocking(move || tauri::async_runtime::block_on(crate::webdav::test_async(cred))).await {
+        Ok(r) => r,
+        Err(e) => crate::webdav::SyncResult { ok: false, error: Some(format!("测试连接任务异常退出：{e}")), message: None },
+    }
+}
+
+/// 上传配置到远端。
+#[tauri::command]
+pub async fn webdav_upload(cred: crate::webdav::WebdavCredential) -> crate::webdav::SyncResult {
+    match tauri::async_runtime::spawn_blocking(move || tauri::async_runtime::block_on(crate::webdav::upload_async(cred))).await {
+        Ok(r) => r,
+        Err(e) => crate::webdav::SyncResult { ok: false, error: Some(format!("上传任务异常退出：{e}")), message: None },
+    }
+}
+
+/// 读云端配置的更新时间，供下载前的确认弹窗展示。只读不写。
+#[tauri::command]
+pub async fn webdav_cloud_info(cred: crate::webdav::WebdavCredential) -> crate::webdav::CloudInfo {
+    match tauri::async_runtime::spawn_blocking(move || tauri::async_runtime::block_on(crate::webdav::cloud_info_async(cred))).await {
+        Ok(r) => r,
+        Err(e) => crate::webdav::CloudInfo { ok: false, synced_at: None, error: Some(format!("读取云端信息任务异常退出：{e}")) },
+    }
+}
+
+/// 从远端下载配置并写回磁盘，成功后自动重启生效。
+///
+/// 为什么必须重启：下载只把新配置写进了磁盘，内存里的还是旧的。用户接着
+/// 改任何设置都会 save 一次，把刚下载的内容覆盖掉。直接重启把这段窗口关掉，
+/// 也省得他手动来回切。
+#[tauri::command]
+pub async fn webdav_download(app: AppHandle, cred: crate::webdav::WebdavCredential) -> crate::webdav::SyncResult {
+    let result = match tauri::async_runtime::spawn_blocking(move || tauri::async_runtime::block_on(crate::webdav::download_async(cred))).await {
+        Ok(r) => r,
+        Err(e) => crate::webdav::SyncResult { ok: false, error: Some(format!("下载任务异常退出：{e}")), message: None },
+    };
+
+    if result.ok {
+        // 留一点时间让前端的成功提示先渲染出来，再重启。
+        tauri::async_runtime::spawn_blocking(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            app.restart();
+        });
+    }
+    result
+}
+
 pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         app_get_state, app_open_external, app_quit, app_version,
@@ -1170,6 +1235,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         window_summon, window_hide, ui_overlay,
         update_check, update_install,
         login_export, login_import,
+        webdav_get_credential, webdav_save_credential, webdav_test, webdav_upload, webdav_cloud_info, webdav_download,
     ]
 }
 

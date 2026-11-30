@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// 数据页：账号迁移（导出 / 导入分开）+ 本地数据目录。
+// 数据页：账号迁移（导出 / 导入分开）+ WebDAV 配置同步 + 本地数据目录。
 // 导出和导入共用一行一个密码框是错的：一个的密码是「给新文件加密」，
 // 另一个是「解开已有文件」，是两个不同的动作。
-import { computed, ref } from 'vue';
-import type { LoginImportResult } from '@/api/types';
+import { computed, onMounted, ref } from 'vue';
+import type { LoginImportResult, WebdavCredential } from '@/api/types';
 import { useAppStore } from '@/stores/app';
 import { useToast } from '@/composables/useToast';
 import { api } from '@/api';
@@ -23,6 +23,96 @@ const needPwd = ref(false);
 const pending = ref<{ file?: string; summary?: LoginImportResult } | null>(null);
 const importNote = ref('');
 const importKind = ref('');
+
+// ---- WebDAV 配置同步 ----
+const webdavUrl = ref('');
+const webdavUser = ref('');
+const webdavPwd = ref('');
+const syncBusy = ref('');
+const syncNote = ref('');
+const syncKind = ref('');
+// 下载会覆盖本地配置并重启，需要二次确认；云端更新时间用于在弹窗里提示。
+const confirmDownload = ref(false);
+const cloudSyncedAt = ref('');
+
+onMounted(async () => {
+  try {
+    const cred = (await api.getWebdavCredential()) as WebdavCredential | null;
+    if (cred) {
+      webdavUrl.value = cred.url || '';
+      webdavUser.value = cred.username || '';
+      // 密码不回显：保存过的应用密码没有理由再让用户看到，留空等重新输入。
+      webdavPwd.value = '';
+    }
+  } catch {
+    // 读取失败不阻塞页面，用户手动填即可
+  }
+});
+
+function currentCred(): WebdavCredential {
+  return { url: webdavUrl.value, username: webdavUser.value, password: webdavPwd.value };
+}
+
+async function saveCred() {
+  const res = await api.saveWebdavCredential(currentCred());
+  if (!res || !res.ok) {
+    syncNote.value = (res && res.error) || '保存失败';
+    syncKind.value = 'warn';
+    return toast('保存失败', true);
+  }
+  syncNote.value = '凭据已保存到本机';
+  syncKind.value = 'ok';
+  toast('已保存');
+}
+
+async function testConn() {
+  syncBusy.value = 'test';
+  const res = await api.webdavTest(currentCred());
+  syncBusy.value = '';
+  if (!res || !res.ok) {
+    syncNote.value = (res && res.error) || '连接失败';
+    syncKind.value = 'warn';
+    return toast('连接失败', true);
+  }
+  syncNote.value = res.message || '连接成功';
+  syncKind.value = 'ok';
+}
+
+async function uploadCfg() {
+  syncBusy.value = 'upload';
+  const res = await api.webdavUpload(currentCred());
+  syncBusy.value = '';
+  if (!res || !res.ok) {
+    syncNote.value = (res && res.error) || '上传失败';
+    syncKind.value = 'warn';
+    return toast('上传失败', true);
+  }
+  syncNote.value = res.message || '配置已上传';
+  syncKind.value = 'ok';
+  toast('配置已上传');
+}
+
+async function downloadCfg() {
+  // 先拿云端更新时间，弹确认前就知道「云端更新于何时」。
+  const cloud = await api.webdavCloudInfo(currentCred());
+  cloudSyncedAt.value = (cloud && cloud.ok && cloud.syncedAt) || '';
+  confirmDownload.value = true;
+}
+
+async function doDownload() {
+  confirmDownload.value = false;
+  syncBusy.value = 'download';
+  const res = await api.webdavDownload(currentCred());
+  syncBusy.value = '';
+  if (!res || !res.ok) {
+    syncNote.value = (res && res.error) || '下载失败';
+    syncKind.value = 'warn';
+    return toast('下载失败', true);
+  }
+  syncNote.value = res.message || '配置已下载';
+  syncKind.value = 'ok';
+  toast('配置已下载');
+}
 
 const dataDir = computed(() => appStore.userData || '%APPDATA%\\Aihub');
 
@@ -208,11 +298,57 @@ async function copyDataDir() {
     </div>
 
     <div class="st-group">
+      <div class="st-group-title">WebDAV 配置同步</div>
+
+      <div class="st-card">
+        <h3>同步配置</h3>
+        <p>把站点、布局、主题等设置上传到坚果云等网盘，换设备时下载回来即可，不用重新配置。登录状态请用上面的「导出 / 导入」。</p>
+        <div class="st-inline" style="margin-top:10px;">
+          <input v-model="webdavUrl" type="text" placeholder="服务器地址，如 https://dav.jianguoyun.com/dav/" autocomplete="off" />
+        </div>
+        <div class="st-inline" style="margin-top:8px;">
+          <input v-model="webdavUser" type="text" placeholder="账号（坚果云填注册邮箱）" autocomplete="off" />
+          <input v-model="webdavPwd" type="password" placeholder="应用密码（坚果云网页端生成）" autocomplete="new-password" />
+        </div>
+        <div class="st-inline" style="margin-top:12px;">
+          <button class="btn" type="button" :disabled="!!syncBusy" @click="testConn">测试连接</button>
+          <button class="btn" type="button" :disabled="!!syncBusy" @click="saveCred">保存</button>
+          <button class="btn" type="button" :disabled="!!syncBusy" @click="uploadCfg">上传配置</button>
+          <button class="btn primary" type="button" :disabled="!!syncBusy" @click="downloadCfg">下载配置</button>        </div>
+        <div v-if="syncNote" class="st-status" :class="syncKind" style="margin-top:10px;">{{ syncNote }}</div>
+        <div class="st-row-desc" style="margin-top:8px;">
+          应用密码只存在本机。下载配置会用云端内容替换本机设置，并自动重启应用。
+        </div>
+      </div>
+    </div>
+
+    <div class="st-group">
       <div class="st-group-title">本地数据</div>
       <SettingRow title="数据目录" :desc="dataDir" mono>
         <button class="btn" type="button" @click="copyDataDir">复制路径</button>
       </SettingRow>
       <SettingRow title="登录态只保存在本机" desc="不会上传到任何服务器。卸载应用不会删除这里的数据。" />
     </div>
+
+    <Teleport to="body">
+      <div v-if="confirmDownload" class="st-modal" @click.self="confirmDownload = false">
+        <div class="st-dialog" role="dialog" aria-modal="true" aria-label="下载配置">
+          <h3>用云端配置覆盖本地？</h3>
+          <p class="st-dialog-desc">
+            本机的站点、布局、主题等设置会被云端内容替换，应用会自动重启。
+          </p>
+          <p v-if="cloudSyncedAt" class="st-dialog-desc" style="margin-top:6px;">
+            云端配置更新于 {{ cloudSyncedAt.slice(0, 10) }}。
+          </p>
+          <p class="st-dialog-desc" style="margin-top:6px;">
+            重启会中断其他站点正在进行的编辑，请先保存那里的内容。替换前会先备份当前配置，可随时恢复。
+          </p>
+          <div class="st-dialog-actions">
+            <button class="btn ghost" type="button" @click="confirmDownload = false">取消</button>
+            <button class="btn danger-solid" type="button" :disabled="!!syncBusy" @click="doDownload">覆盖并重启</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>

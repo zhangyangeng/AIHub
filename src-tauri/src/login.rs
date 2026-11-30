@@ -919,7 +919,9 @@ fn now_stamp() -> String {
     )
 }
 
-fn stamp_iso() -> String {
+/// 当前时间的 UTC ISO 8601 字符串，毫秒位固定补 .000。
+/// 同一 crate 里的 webdav 同步也要写时间戳，所以对内开放。
+pub(crate) fn stamp_iso() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())

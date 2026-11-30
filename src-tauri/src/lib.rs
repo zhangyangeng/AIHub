@@ -19,6 +19,7 @@ pub mod macos;
 pub mod services;
 pub mod topmost;
 pub mod views;
+pub mod webdav;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;

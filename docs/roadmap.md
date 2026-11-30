@@ -32,3 +32,6 @@
       把它临时注册成系统级快捷键、切走立刻撤销（见 `src-tauri/src/lib.rs` 的
       `sync_settings_shortcut`）。剩下几个键可以照这个模式做。
 - [ ] **16. 修好 macOS 的登录态隔离**：需要给每个 webview 传 `data_store_identifier`
+- [x] **17. 配置多端同步**：走标准 WebDAV（坚果云 / Nextcloud / NAS），
+      设置页手动上传 / 下载 `config.json`，下载后自动重启生效。
+      跨 Windows / macOS 只传公共配置，删除意图队列与窗口尺寸、快捷键一律留在本机
