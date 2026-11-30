@@ -9,6 +9,7 @@
 //! 前端完全不知道自己换了运行时：src-ui/api-shim.js 用同一套 `window.api`
 //! 方法名把调用转成 Tauri 的 invoke，所以 index.html 几乎没改。
 
+pub mod autostart;
 pub mod commands;
 pub mod config;
 pub mod layout;
@@ -644,6 +645,10 @@ pub(crate) fn summon_window(app: &tauri::AppHandle) {
     let _ = window.unminimize();
     let _ = window.set_focus();
 
+    // 静默启动时没跑第一次布局（见 setup 里的 boot 线程），站点视图要等到
+    // 这一刻才建。已经建过的再走一次也无妨：relayout 只算差异，尺寸没变就空转。
+    request_layout(app);
+
     // 注意这跟常驻置顶（config.always_on_top）是两件事——
     // 常驻置顶已经开着时不用管，没开才需要临时抬一下。
     if should_manage_summon_pin(&app.state::<AppState>().snapshot()) {
@@ -909,6 +914,10 @@ pub fn run() {
     // 记下主线程：`is_main_thread()` 和快捷键工作线程靠它守边界，越早记越好。
     let _ = MAIN_THREAD_ID.set(std::thread::current().id());
 
+    // 被系统启动项拉起来的那一份。下面所有「要不要露脸」的判断都看它，
+    // 别去猜——手动双击和开机自动跑必须长得不一样。
+    let from_autostart = autostart::launched_by_autostart();
+
     let mut config = config::load();
     // 上次删服务时勾了「清除登录数据」的，现在目录没被占用，可以真的删了
     if !config.pending_wipe.is_empty() {
@@ -920,6 +929,10 @@ pub fn run() {
     if let Err(err) = config::save(&config) {
         eprintln!("[aihub] 启动时回写配置失败: {err}");
     }
+    // 配置说「开着」，系统里就该有一条指向当前 exe 的启动项。装到了新目录、
+    // 换过安装版、或者手动清过启动项，都会让两边对不上——每次启动校一次。
+    // 注意它只补缺失/过期的路径，不会解除用户在任务管理器里手动做的禁用。
+    autostart::reconcile(config.auto_start);
     let always_on_top = config.always_on_top;
     // Windows 上置顶不由 tao 管（原因见 topmost.rs 的长注释）：
     // 窗口一律建在非置顶状态，建完立刻用 Win32 抬一次。
@@ -932,7 +945,14 @@ pub fn run() {
     let start_theme = commands::native_theme(&config.theme);
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // 自启这一份不要唤窗口：能走到这里说明已经有一个实例在跑，
+            // 多半是用户刚手动开过。开机时再把窗口拽到最前面，就是压在他
+            // 正在用的东西上面，纯添乱。
+            if argv.iter().any(|arg| arg == autostart::AUTOSTART_FLAG) {
+                eprintln!("[aihub] 自启进程发现已有实例，静默退出");
+                return;
+            }
             // 第二次启动就把已经在跑的那个唤到前面来，而不是开第二个窗口
             summon_window(app);
         }))
@@ -971,6 +991,10 @@ pub fn run() {
                 // Windows 上走 topmost::pin（SetWindowPos(HWND_TOPMOST)），
                 // 是系统层面的置顶，不是应用内的 z-order；见上面 tao_always_on_top 的注释。
                 .always_on_top(tao_always_on_top)
+                // 开机自启的那一份先不露脸：建窗口是为了让「唤出」不用等，
+                // 不是为了在用户登录的瞬间弹一个窗口盖住他正在用的东西。
+                // 用 visible(false) 而不是建完再 hide()，后者会闪一帧。
+                .visible(!from_autostart)
                 .build()?;
 
             #[cfg(windows)]
@@ -1069,6 +1093,13 @@ pub fn run() {
                 ensure_tray(&handle);
             }
 
+            // 静默启动时窗口是藏着的，Dock 里再挂一个点了没反应的应用图标就说不通了。
+            // 和 hide_to_background 是同一套语义，区别只是这一下没有窗口可藏。
+            #[cfg(target_os = "macos")]
+            if from_autostart && handle.state::<AppState>().snapshot().hotkey.hide_dock_icon {
+                macos::set_dock_icon(&handle, false);
+            }
+
             // 窗口刚建出来、还没真正显示时，前台状态是「未激活」，上面那次同步会跳过。
             // 而 Focused 事件有可能早于 on_window_event 注册就已经发生过了，
             // 结果就是应用明明就在眼前，Ctrl+, 却一直没注册上。
@@ -1085,8 +1116,13 @@ pub fn run() {
 
             let boot = handle.clone();
             std::thread::spawn(move || {
-                relayout(&boot);
-                broadcast(&boot);
+                // 自启静默启动时故意不建站点视图：每开一个站点就是一个 WebView2 进程组，
+                // 开机那会儿最不该抢的就是内存。第一次唤出时补上（见 summon_window）。
+                // 外壳本身照建——设置面板、标签栏都靠它，而且它只是一个 webview。
+                if !from_autostart {
+                    relayout(&boot);
+                    broadcast(&boot);
+                }
             });
 
             // 后台标签休眠的扫描线程

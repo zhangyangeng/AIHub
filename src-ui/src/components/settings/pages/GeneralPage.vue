@@ -47,6 +47,14 @@ async function setDevtools(on: boolean) {
   appStore.apply({ ...appStore.$state, devtools: Boolean(res.devtools) });
 }
 
+async function setAutoStart(on: boolean) {
+  // 失败要如实弹出来：写系统启动项会被组策略、安全软件拦，
+  // 静默失败的话用户只能靠「重启一次发现没起来」才知道没生效。
+  const res = await api.setAutoStart(on);
+  if (!res || !res.ok) return toast((res && res.error) || '设置失败', true);
+  appStore.apply({ ...appStore.$state, autoStart: Boolean(res.autoStart) });
+}
+
 async function setHotkey(patch: Partial<HotkeyConfig>) {
   const res = await api.setHotkey(patch);
   if (!res) return toast('设置失败', true);
@@ -121,6 +129,16 @@ async function setHotkey(patch: Partial<HotkeyConfig>) {
           :model-value="hotkey.closeToTray !== false"
           label="关闭窗口时收进后台"
           @update:model-value="(v) => setHotkey({ closeToTray: v })"
+        />
+      </SettingRow>
+      <SettingRow
+        title="开机自启"
+        desc="登录系统后在后台启动，不显示窗口。用唤出键或托盘图标打开。"
+      >
+        <SwitchBox
+          :model-value="appStore.autoStart === true"
+          label="开机自启"
+          @update:model-value="setAutoStart"
         />
       </SettingRow>
       <!-- 只有 macOS 有这个概念：窗口隐藏之后 Dock 图标仍会留着。

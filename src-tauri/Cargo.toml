@@ -46,6 +46,11 @@ windows = { version = "0.58", features = [
   "Win32_Foundation",
   "Win32_UI_WindowsAndMessaging",
 ] }
+# 开机自启要写 HKCU 的 Run 键（见 src/autostart.rs）。
+# 直接用这个 crate 而不是引 tauri-plugin-autostart：那个版本要求 tauri ^2.12，
+# 而 2.12 改了 unstable 的 add_child 签名，会把整个多 webview 布局一起拖下水。
+# 这里也顺手解决了它底层 auto-launch 不给路径加引号的问题。
+windows-registry = "0.6"
 
 # 只在 mac 上用来摘掉窗口的 FullSizeContentView（见 src/macos.rs）。
 # 这两个 crate 本来就在 tauri 的依赖树里（wry 直接用），引进来不增加什么体积；

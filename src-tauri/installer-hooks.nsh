@@ -17,3 +17,18 @@
   ; 给文件句柄一点释放时间，否则紧接着的写入仍可能撞上占用
   Sleep 1200
 !macroend
+
+!macro NSIS_HOOK_PREUNINSTALL
+  ; 卸载不清启动项，注册表里就会留一个指向已删 exe 的死值：
+  ; Windows 每次登录都去启动一个不存在的东西。
+  ;
+  ; 应用是 64 位的，值写在 64 位视图；NSIS 本身是 32 位，
+  ; 不切 SetRegView 删的就是 Wow6432Node 下那份不存在的值。
+  ; 两个视图都清一遍，装过 32 位构建的机器也能收拾干净。
+  SetRegView 64
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Aihub"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Aihub"
+  SetRegView 32
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Aihub"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Aihub"
+!macroend

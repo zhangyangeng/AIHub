@@ -119,6 +119,8 @@ export const api: AihubApi = {
   setAlwaysOnTop: (on) => invoke('window_set_always_on_top', { on: Boolean(on) }),
   setTabBar: (visible) => invoke('window_set_tab_bar', { visible: Boolean(visible) }),
   setDevtools: (on) => invoke('config_set_devtools', { on: Boolean(on) }),
+  // 写系统启动项可能被组策略 / 安全软件拦下，失败要能落到设置页的提示上
+  setAutoStart: (on) => asResult(invoke('config_set_autostart', { on: Boolean(on) })),
   placePane: (id, index) => invoke('layout_place', { id, index }),
   swapPanes: (a, b) => invoke('layout_swap', { a, b }),
   removePane: (index) => invoke('layout_remove_pane', { index }),

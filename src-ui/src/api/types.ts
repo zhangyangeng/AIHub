@@ -70,6 +70,8 @@ export interface AppState {
   alwaysOnTop?: boolean;
   tabBarVisible?: boolean;
   devtools?: boolean;
+  /** v5：开机自启。登录后在后台启动，不显示窗口，靠唤出键或托盘唤回。 */
+  autoStart?: boolean;
   hibernate?: HibernateConfig;
   userData?: string;
   update?: UpdateInfo;
@@ -194,6 +196,7 @@ export interface AihubApi {
   setAlwaysOnTop: (on: boolean) => Promise<{ ok: boolean; error?: string; alwaysOnTop?: boolean }>;
   setTabBar: (visible: boolean) => Promise<{ ok: boolean; error?: string; tabBarVisible?: boolean }>;
   setDevtools: (on: boolean) => Promise<{ ok: boolean; error?: string; devtools?: boolean }>;
+  setAutoStart: (on: boolean) => Promise<{ ok: boolean; error?: string; autoStart?: boolean }>;
   placePane: (id: string, index: number) => Promise<{ ok: boolean; error?: string }>;
   swapPanes: (a: number, b: number) => Promise<{ ok: boolean; error?: string }>;
   removePane: (index: number) => Promise<{ ok: boolean; error?: string }>;

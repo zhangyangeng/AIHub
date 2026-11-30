@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use crate::layout::{normalize_weights, MAX_PANES};
 use crate::services::{default_services, migrate, Service, SERVICES_VERSION};
 
-pub const CONFIG_VERSION: u32 = 4; // 3 -> 4：新增 always_on_top / tab_bar_visible
+pub const CONFIG_VERSION: u32 = 5; // 3 -> 4：新增 always_on_top / tab_bar_visible；4 -> 5：新增 auto_start
 /// 后台标签休眠的档位（分钟）。档位越多越需要下拉框，一行分段按钮放不下。
 ///
 /// 最小档给到 5 分钟而不是 1 分钟：`idle_candidates` 只判断「不在分屏里 + 闲置够久」，
@@ -167,6 +167,18 @@ pub struct Config {
     /// devtools 的（tab_devtools 被 debug_assertions 门控着）。
     #[serde(default)]
     pub devtools: bool,
+
+    // ---- v5 新增 ----
+    /// 开机自启。
+    ///
+    /// 默认关：这是往用户系统里写东西（Windows 的 Run 键 / macOS 的 LaunchAgents），
+    /// 不打招呼就装上一个「登录后自己跑起来」的程序，是流氓软件的行为。
+    ///
+    /// 这里存的是**用户的意图**，系统里那一项是不是真的在，由启动时的
+    /// `autostart::reconcile` 校正。所以用户在任务管理器里禁用启动项之后，
+    /// 配置仍然是 true，但不会被重新启用——那是他自己的选择。
+    #[serde(rename = "autoStart", default)]
+    pub auto_start: bool,
 }
 
 fn default_theme() -> String {
@@ -191,6 +203,7 @@ impl Default for Config {
             always_on_top: true,
             tab_bar_visible: true,
             devtools: false,
+            auto_start: false,
         }
     }
 }
@@ -419,8 +432,26 @@ mod tests {
         assert_eq!(cfg.services.len(), 7, "应补齐 7 个内置站点");
         assert!(cfg.always_on_top, "置顶默认开启（用户明确要求）");
         assert!(cfg.tab_bar_visible, "标签栏默认显示");
+        assert!(!cfg.auto_start, "开机自启默认关闭：不打招呼就往系统里装启动项不合适");
         assert_eq!(cfg.version, CONFIG_VERSION);
         assert_eq!(cfg.panes.len(), 1, "至少要有一栏");
+    }
+
+    /// v4 的配置里没有 autoStart。升级上来时必须默认「关」，
+    /// 不能因为字段缺省被当成 true，把所有人的开机启动都打开。
+    #[test]
+    fn auto_start_is_off_for_older_configs_and_survives_roundtrip() {
+        let old: Config = serde_json::from_str(r#"{"version": 4}"#).unwrap();
+        assert!(!old.auto_start, "老配置升级后不能自动开自启");
+
+        let mut cfg = Config::default();
+        cfg.auto_start = true;
+        let loaded: Config = serde_json::from_str(&serde_json::to_string(&cfg).unwrap()).unwrap();
+        assert!(loaded.auto_start, "打开之后要能存下来、读回来");
+        assert!(
+            serde_json::to_string(&cfg).unwrap().contains("\"autoStart\":true"),
+            "键名要跟前端的 autoStart 对上"
+        );
     }
 
     #[test]

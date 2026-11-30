@@ -116,6 +116,8 @@ pub fn state_payload(app: &AppHandle, config: &Config) -> serde_json::Value {
         "alwaysOnTop": config.always_on_top,
         "tabBarVisible": config.tab_bar_visible,
         "devtools": config.devtools,
+        // v5 新增
+        "autoStart": config.auto_start,
         "version": app.package_info().version.to_string(),
         "platform": std::env::consts::OS,
     })
@@ -871,6 +873,26 @@ pub fn toggle_tab_bar(app: &AppHandle) {
 }
 
 // ---------------------------------------------------------------------------
+// 功能：开机自启
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+pub fn config_set_autostart(app: AppHandle, on: bool) -> serde_json::Value {
+    // 先动系统、再落配置。反过来的话系统拒绝写入（组策略、安全软件）时，
+    // 配置里已经记着「开」，设置页显示也是开，用户只能靠重启机器才发现没生效。
+    let applied = if on {
+        crate::autostart::enable()
+    } else {
+        crate::autostart::disable()
+    };
+    if let Err(err) = applied {
+        return serde_json::json!({ "ok": false, "autoStart": !on, "error": err });
+    }
+    mutate_quiet(&app, |cfg| cfg.auto_start = on);
+    serde_json::json!({ "ok": true, "autoStart": on })
+}
+
+// ---------------------------------------------------------------------------
 // 窗口
 // ---------------------------------------------------------------------------
 
@@ -1144,6 +1166,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         debug_note,
         window_set_always_on_top, window_set_tab_bar,
         config_set_devtools,
+        config_set_autostart,
         window_summon, window_hide, ui_overlay,
         update_check, update_install,
         login_export, login_import,

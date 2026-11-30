@@ -21,6 +21,8 @@ export const useAppStore = defineStore('app', {
     alwaysOnTop: true,
     tabBarVisible: true,
     devtools: false,
+    // 和 Rust 端 Config::default 保持一致：默认不往系统里装启动项
+    autoStart: false,
   }),
 
   getters: {
