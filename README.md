@@ -187,6 +187,7 @@ v0.4.0 起有办法绕过去：旧版「导出登录信息」得到的文件，�
 | 排错 | [docs/troubleshooting.md](docs/troubleshooting.md) |
 | 为什么迁 Tauri、代价是什么 | [docs/adr/001-electron-to-tauri.md](docs/adr/001-electron-to-tauri.md) |
 | 方案与风险：前端框架化、配置多端同步 | [docs/architecture/](docs/architecture/) |
+| 同类项目怎么做的、哪些学哪些不学 | [docs/research/](docs/research/) |
 | 做了哪些、还剩哪些 | [docs/roadmap.md](docs/roadmap.md) |
 
 常用命令：
