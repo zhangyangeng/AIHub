@@ -68,6 +68,7 @@ fn command_line(exe: &Path, args: &[&str]) -> String {
 }
 
 /// 当前 exe 的绝对路径。拿不到就没法开户自启，调用方按「没配」处理。
+#[cfg(any(windows, target_os = "macos"))]
 fn current_exe() -> Option<String> {
     std::env::current_exe()
         .ok()
@@ -298,6 +299,26 @@ mod platform {
             .replace("&quot;", "\"")
             .replace("&amp;", "&")
     }
+}
+
+/// 其它平台（Linux / BSD）：没有统一的登录自启机制，各桌面环境自己一套
+/// （XDG autostart、systemd user unit、DE 私有配置）。这个应用只发 Windows
+/// 和 macOS 两版，所以这里明确返回「不支持」，而不是装作成功——
+/// 摆一个点了没反应的开关，比直接说不行更糟。
+///
+/// CI 在 ubuntu 上跑 `cargo test`，少了这个分支整个 crate 都编译不过。
+#[cfg(not(any(windows, target_os = "macos")))]
+mod platform {
+    pub fn enable() -> Result<(), String> {
+        Err("当前平台暂不支持开机自启".to_string())
+    }
+
+    pub fn disable() -> Result<(), String> {
+        // 本来就没有启动项，删掉它和「已经关掉」是同一个结果。
+        Ok(())
+    }
+
+    pub fn reconcile(_enabled: bool) {}
 }
 
 /// LaunchAgent 的 plist 正文。
