@@ -205,8 +205,9 @@ npm run tauri:build    # 出安装包
 代码只有一套：Rust 在 `src-tauri/`，外壳界面在 `src-ui/`。迁 Tauri 之前的 Electron 实现已经移除，
 不再维护第二份。
 
-欢迎提 Issue / PR。想加站点：先在 `assets/logos/` 里补一张 logo、跑 `npm run icons`，
-再在 `src-tauri/src/services.rs` 的 `default_services()` 里加一条。
+欢迎提 Issue / PR。想加站点：先在 `assets/logos/logos/` 里补一张 logo、跑 `npm run icons`，
+再在 `src-tauri/src/builtin_services.toml` 里加一段 `[[service]]`。改内置站点的网址、
+名称、配色同理——改那份清单就行，用户下次启动会自动跟着更新。
 
 ---
 

@@ -1,0 +1,66 @@
+# 内置站点清单
+#
+# 这份文件编译期嵌进二进制（services.rs 的 default_services 走 include_str!），
+# 不随安装包以外的渠道分发，用户改不到。
+#
+# 约定：内置站点由官方维护，用户只能选择显示 / 收起，不能改也不能删。
+# 启动时 sync_builtins 会把配置里的内置条目对齐到这里的内容，同时保留
+# 用户的 hidden；自定义站点一个都不碰。
+#
+# 维护步骤：
+#   1. 新站点先把 logo 放进 assets/logos/logos/，跑 npm run icons
+#   2. 在下面追加一段 [[service]]
+#   3. url 必须写 https（单测会拦）
+#   4. 不要改已有条目的 id：id 同时是 WebView2 的分区目录名，换了等于丢登录态
+#
+# 改网址、改名字、改配色同理：直接改这里，下次启动用户就会拿到新值。
+
+[[service]]
+id = "deepseek"
+name = "DeepSeek"
+url = "https://chat.deepseek.com/"
+color = "#4d6bfe"
+icon = "deepseek"
+
+[[service]]
+id = "chatgpt"
+name = "ChatGPT"
+url = "https://chatgpt.com/"
+color = "#10a37f"
+icon = "chatgpt"
+
+[[service]]
+id = "claude"
+name = "Claude"
+url = "https://claude.ai/"
+color = "#d97757"
+icon = "claude"
+
+[[service]]
+id = "doubao"
+name = "豆包"
+url = "https://www.doubao.com/chat/"
+color = "#2f7cf6"
+icon = "doubao"
+
+[[service]]
+id = "kimi"
+name = "Kimi"
+url = "https://www.kimi.com/"
+color = "#1f2329"
+icon = "kimi"
+
+[[service]]
+id = "glm"
+name = "智谱 GLM"
+url = "https://chatglm.cn/"
+color = "#3b5bfd"
+# 图标文件叫 chatglm，和 id 不一致，别顺手"修正"成 glm
+icon = "chatglm"
+
+[[service]]
+id = "gemini"
+name = "Gemini"
+url = "https://gemini.google.com/app"
+color = "#4285f4"
+icon = "gemini"

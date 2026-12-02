@@ -134,7 +134,7 @@ function onItemMounted(el: unknown, svc: AvailableService) {
           </button>
         </div>
         <p class="ap-empty" id="ap-empty" :hidden="items.length > 0">
-          所有内置站点都已经在标签栏上了。<br />想加别家？点下面的「添加自定义网站」。
+          内置站点是随应用一起提供的，已经全在站点列表里了（收起的也算）。<br />需要别的网站？点下面的「添加自定义网站」。
         </p>
       </div>
       <footer>

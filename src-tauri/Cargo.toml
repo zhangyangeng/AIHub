@@ -29,6 +29,10 @@ tauri-plugin-process = "2"
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# 内置站点清单（src/builtin_services.toml）是编译期嵌进二进制的。
+# 选 TOML 而不是 YAML：serde_yaml / serde_yml 都已归档，生态里只剩社区 fork；
+# TOML 是 Rust 这边的一等公民，纯 Rust 实现，还支持注释。
+toml = "0.8"
 anyhow = "1"
 dirs = "5"
 # 账号迁移（src/login.rs）：导出文件可选加密。

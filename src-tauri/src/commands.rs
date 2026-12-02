@@ -581,6 +581,9 @@ pub fn services_update(app: AppHandle, input: ServiceInput) -> CmdResult<serde_j
         let Some(svc) = cfg.services.iter_mut().find(|s| s.id == id) else {
             return Err("找不到这个服务".to_string());
         };
+        if !svc.custom {
+            return Err("内置站点的名称和网址由官方维护，不能修改；需要别的地址请添加自定义站点".to_string());
+        }
         let name = input.name.trim();
         if !name.is_empty() {
             svc.name = name.to_string();
@@ -601,6 +604,19 @@ pub fn services_update(app: AppHandle, input: ServiceInput) -> CmdResult<serde_j
 
 #[tauri::command]
 pub fn services_remove(app: AppHandle, id: String, wipe: Option<bool>) -> CmdResult<serde_json::Value> {
+    // 先判断能不能删：内置站点是随包发布的内容，只能在标签栏上收起。
+    // 这一步必须在拆视图之前做，否则拒绝删除时视图已经被销毁了。
+    {
+        let state = app.state::<AppState>();
+        let cfg = state.snapshot();
+        match cfg.get_service(&id) {
+            None => return Err("找不到这个服务".to_string()),
+            Some(svc) if !svc.custom => {
+                return Err("内置站点不能删除，可以在标签栏上收起".to_string())
+            }
+            Some(_) => {}
+        }
+    }
     // 先把视图拆掉（要碰窗口，所以在拿配置锁之前做）
     if let Some(window) = app.get_window(MAIN_WINDOW) {
         let state = app.state::<AppState>();

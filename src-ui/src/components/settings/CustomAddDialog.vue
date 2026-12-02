@@ -9,8 +9,13 @@ import { api } from '@/api';
 const overlayStore = useOverlayStore();
 const { toast } = useToast();
 
-const name = ref('');
-const url = ref('');
+// 「复制为自定义站点」会带一份预填：内置站点改不了，但可以照它的样子
+// 复制一份出来自己改地址。
+const draft = overlayStore.customDraft;
+const duplicating = computed(() => draft !== null);
+
+const name = ref(draft?.name ?? '');
+const url = ref(draft?.url ?? '');
 const busy = ref(false);
 const nameEl = ref<HTMLInputElement | null>(null);
 
@@ -50,9 +55,11 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown, true));
 <template>
   <Teleport to="body">
     <div class="st-modal" @click.self="close">
-      <div class="st-dialog" role="dialog" aria-modal="true" aria-label="添加自定义网站">
-        <h3>添加自定义网站</h3>
-        <p class="st-dialog-desc">填名字和网址就能加一个标签，登录态会单独保存在本机。</p>
+      <div class="st-dialog" role="dialog" aria-modal="true" :aria-label="duplicating ? '复制为自定义站点' : '添加自定义网站'">
+        <h3>{{ duplicating ? '复制为自定义站点' : '添加自定义网站' }}</h3>
+        <p class="st-dialog-desc">
+          {{ duplicating ? '会新建一个独立标签，登录态和内置站点分开保存。网址可以直接改。' : '填名字和网址就能加一个标签，登录态会单独保存在本机。' }}
+        </p>
 
         <div class="st-field">
           <label for="svc-add-name">名称</label>

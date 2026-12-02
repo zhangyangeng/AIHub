@@ -21,6 +21,11 @@ function openAdd() {
   overlayStore.setAddPanel(true);
 }
 
+/** 内置站点不能改，照它的名字和网址开一份自定义的表单，用户自己动地址。 */
+function duplicate(svc: Service) {
+  overlayStore.requestCustomAdd({ name: svc.name, url: svc.url });
+}
+
 /** 点空白处、滚动、改窗口大小都收起菜单：菜单按按钮位置一次性定位，离开原位就没意义了。 */
 function dismissMenu() {
   if (menuId.value) menuId.value = null;
@@ -67,6 +72,7 @@ onUnmounted(() => {
         :pane-ids="appStore.panes"
         @menu="menuId = $event"
         @edit="editing = $event"
+        @duplicate="duplicate"
         @remove="removing = $event"
       />
     </div>

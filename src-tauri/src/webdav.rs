@@ -419,6 +419,9 @@ pub async fn download_async(cred: WebdavCredential) -> SyncResult {
     let local = load_local_config();
     merge_local_only(&mut incoming, &local);
     incoming.normalize();
+    // 内置站点转自定义站点时记下的目录搬迁。此刻可能还有 webview 占着目录，
+    // 搬不动就跳过——下次打开那个站点重新登录，不影响配置本身。
+    incoming.apply_pending_relocations();
 
     // 写回前把当前配置备份一份，用户改主意了还能翻回来。
     let path = config::config_path();

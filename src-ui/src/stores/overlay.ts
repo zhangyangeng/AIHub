@@ -17,6 +17,8 @@ export const useOverlayStore = defineStore('overlay', {
     addPanelOpen: false,
     /** 「添加自定义网站」对话框开着（挂在设置面板的站点页上） */
     customAddOpen: false,
+    /** 打开表单时预填的内容：内置站点的「复制为自定义站点」用它 */
+    customDraft: null as { name: string; url: string } | null,
     /** 拖拽中，站点视图临时让开 */
     dragYielding: false,
     /** 当前是否已让位（缓存，避免重复发 IPC） */
@@ -36,7 +38,10 @@ export const useOverlayStore = defineStore('overlay', {
     setSettings(open: boolean) {
       this.settingsOpen = open;
       // 面板关掉时对话框也跟着收，否则下次打开会顶着一个上次没填完的表单
-      if (!open) this.customAddOpen = false;
+      if (!open) {
+        this.customAddOpen = false;
+        this.customDraft = null;
+      }
       this.syncViewYield();
     },
 
@@ -47,15 +52,17 @@ export const useOverlayStore = defineStore('overlay', {
     },
 
     /** 从添加面板切到「自定义网站」：关弹窗、开设置、弹出表单 */
-    requestCustomAdd() {
+    requestCustomAdd(draft: { name: string; url: string } | null = null) {
       this.addPanelOpen = false;
       this.settingsOpen = true;
+      this.customDraft = draft;
       this.customAddOpen = true;
       this.syncViewYield();
     },
 
     setCustomAdd(open: boolean) {
       this.customAddOpen = open;
+      if (!open) this.customDraft = null;
     },
 
     /** 拖拽开始/结束 */

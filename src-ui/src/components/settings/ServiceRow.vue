@@ -22,6 +22,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'menu', id: string | null): void;
   (e: 'edit', svc: Service): void;
+  (e: 'duplicate', svc: Service): void;
   (e: 'remove', svc: Service): void;
 }>();
 
@@ -96,6 +97,12 @@ function edit() {
   emit('edit', props.svc);
 }
 
+/** 内置站点不能改，但可以照它的名字和网址复制一份自定义的出来再改。 */
+function duplicate() {
+  emit('menu', null);
+  emit('duplicate', props.svc);
+}
+
 function remove() {
   emit('menu', null);
   emit('remove', props.svc);
@@ -155,11 +162,14 @@ function openDevtools() {
         :style="menuStyle"
         @click.stop
       >
-        <button type="button" role="menuitem" @click="edit">编辑名称与网址</button>
+        <button v-if="svc.custom" type="button" role="menuitem" @click="edit">编辑名称与网址</button>
+        <button v-else type="button" role="menuitem" @click="duplicate">复制为自定义站点…</button>
         <button type="button" role="menuitem" @click="toggleHidden">{{ svc.hidden ? '放回顶栏' : '从顶栏收起' }}</button>
         <button v-if="appStore.devtools === true" type="button" role="menuitem" @click="openDevtools">打开开发者工具</button>
-        <hr />
-        <button type="button" role="menuitem" class="danger" @click="remove">删除服务…</button>
+        <template v-if="svc.custom">
+          <hr />
+          <button type="button" role="menuitem" class="danger" @click="remove">删除服务…</button>
+        </template>
       </div>
     </Teleport>
   </div>

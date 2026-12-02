@@ -12,7 +12,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use crate::layout::{normalize_weights, MAX_PANES};
-use crate::services::{default_services, migrate, Service, SERVICES_VERSION};
+use crate::services::{
+    default_services, split_drifted_builtins, sync_builtins, Service, SERVICES_VERSION,
+};
 
 pub const CONFIG_VERSION: u32 = 5; // 3 -> 4：新增 always_on_top / tab_bar_visible；4 -> 5：新增 auto_start
 /// 后台标签休眠的档位（分钟）。档位越多越需要下拉框，一行分段按钮放不下。
@@ -179,6 +181,14 @@ pub struct Config {
     /// 配置仍然是 true，但不会被重新启用——那是他自己的选择。
     #[serde(rename = "autoStart", default)]
     pub auto_start: bool,
+
+    /// `normalize` 发现的「需要搬登录态目录」的 id 对（旧 id → 新 id）。
+    ///
+    /// 只在内置站点转自定义站点时产生。normalize 本身不碰文件系统——它会被
+    /// 单测和 WebDAV 合并路径反复调用，真去搬目录会动到用户真实的登录态。
+    /// 由启动路径调用 `apply_pending_relocations` 消费一次。
+    #[serde(skip)]
+    pub pending_relocate: Vec<(String, String)>,
 }
 
 fn default_theme() -> String {
@@ -204,6 +214,7 @@ impl Default for Config {
             tab_bar_visible: true,
             devtools: false,
             auto_start: false,
+            pending_relocate: Vec::new(),
         }
     }
 }
@@ -232,20 +243,74 @@ impl Config {
         }
     }
 
+    /// 执行 `normalize` 记下来的目录搬迁。
+    ///
+    /// 只在真正启动、或 WebDAV 下载落盘之后调用：这两处才确定「现在没有
+    /// webview 占着那个目录」。必须在写盘之后、建视图之前。
+    pub fn apply_pending_relocations(&mut self) {
+        for (old_id, new_id) in std::mem::take(&mut self.pending_relocate) {
+            relocate_partition(&old_id, &new_id);
+        }
+    }
+
     /// 读进来之后把所有能自愈的字段修正一遍。
     /// 原则：宁可退回默认值，也不让一个坏字段把应用卡死在启动阶段。
     pub fn normalize(&mut self) {
         self.window_size = self.window_size.filter(|size| size.valid());
-        let from_version = if self.services_version == 0 { 1 } else { self.services_version };
-        let migration = migrate(std::mem::take(&mut self.services), from_version);
-        self.services = migration.services;
-        for id in migration.removed_ids {
-            if !self.pending_wipe.contains(&id) {
-                self.pending_wipe.push(id);
+
+        // 1) 一次性迁移：内置改成只读之前，条目的网址是能改的。只有从更老的
+        //    配置升上来时才需要处理——之后用户改不了内置，网址和清单不一致
+        //    只可能是官方换的域名，那时候按清单覆盖才是对的。
+        //
+        //    同一个窗口期还能捡到一个信号：这一版之前内置是可以删的，所以
+        //    「配置里缺了某个内置」只可能是用户删的。先记下升级前有哪些条目，
+        //    补回来时据此把它们收进「已收起」。
+        let upgrading = self.services_version < SERVICES_VERSION;
+        let mut existing: Vec<String> = Vec::new();
+        if upgrading {
+            existing = self.services.iter().map(|s| s.id.clone()).collect();
+            let (services, renamed) = split_drifted_builtins(std::mem::take(&mut self.services));
+            for (old_id, new_id) in renamed {
+                // 「上次停留的页面」也跟着走，否则用户打开复制出来的站点会回到首页
+                if let Some(url) = self.last_urls.remove(&old_id) {
+                    self.last_urls.insert(new_id.clone(), url);
+                }
+                self.pending_relocate.push((old_id, new_id));
+            }
+            self.services = services;
+        }
+
+        // 2) 每次启动：内置内容对齐随包清单，hidden 和顺序保留
+        let before: Vec<(String, String)> = self
+            .services
+            .iter()
+            .map(|s| (s.id.clone(), s.url.clone()))
+            .collect();
+        self.services = sync_builtins(std::mem::take(&mut self.services));
+
+        // 3) 用户删掉的内置：官方条目补回来，但收进「已收起」，不重新占标签栏。
+        //    用户当初删它就是在说「不要了」，升级不该把这个意思翻过来。
+        //    只在这一版生效：之后内置删不掉，缺失只可能是本次新维护的站点，
+        //    那种情况走上面的默认路径，直接显示。
+        if upgrading {
+            for svc in self.services.iter_mut() {
+                if !svc.custom && !existing.iter().any(|id| id == &svc.id) {
+                    svc.hidden = true;
+                }
             }
         }
-        if self.services.is_empty() {
-            self.services = default_services();
+
+        // 官方换了网址：把「上次停留的页面」一起清掉。start_url 优先取它，
+        // 不清的话用户下次打开还落在已经作废的旧域名上。
+        for svc in &self.services {
+            if svc.custom {
+                continue;
+            }
+            if let Some((_, old_url)) = before.iter().find(|(id, _)| id == &svc.id) {
+                if old_url != &svc.url {
+                    self.last_urls.remove(&svc.id);
+                }
+            }
         }
         self.services_version = SERVICES_VERSION;
 
@@ -334,6 +399,22 @@ pub fn partition_dir(id: &str) -> PathBuf {
     config_dir().join("WebViews").join(id)
 }
 
+/// 把登录态目录从旧 id 搬到新 id 下。
+///
+/// 内置站点转成自定义站点时会换 id，目录不跟着搬的话用户就得重新登录一次。
+/// 搬不动就算了：下次打开那个站点重新登录，总比启动失败好。
+fn relocate_partition(old_id: &str, new_id: &str) {
+    let from = partition_dir(old_id);
+    let to = partition_dir(new_id);
+    if !from.exists() || to.exists() {
+        return;
+    }
+    match std::fs::rename(&from, &to) {
+        Ok(()) => eprintln!("[aihub] {old_id} 已转为自定义站点 {new_id}，登录态已迁移"),
+        Err(err) => eprintln!("[aihub] {old_id} 转自定义站点时登录态目录没搬成功: {err}"),
+    }
+}
+
 pub fn load() -> Config {
     let path = config_path();
     let mut config = match std::fs::read_to_string(&path) {
@@ -349,6 +430,7 @@ pub fn load() -> Config {
         Err(_) => Config::default(),
     };
     config.normalize();
+    config.apply_pending_relocations();
     config
 }
 
@@ -391,6 +473,132 @@ pub fn wipe_pending(pending: &[String]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 老配置里内置站点的网址被改过：转成自定义站点保留，官方那条补回来。
+    #[test]
+    fn drifted_builtin_becomes_custom_and_last_url_follows() {
+        let mut cfg = Config::default();
+        cfg.services_version = 2;
+        cfg.services = vec![Service {
+            id: "claude".into(),
+            name: "Claude".into(),
+            url: "https://mirror.example.com/".into(),
+            color: String::new(),
+            icon: String::new(),
+            custom: false,
+            hidden: false,
+        }];
+        cfg.last_urls
+            .insert("claude".into(), "https://mirror.example.com/chat".into());
+
+        cfg.normalize();
+
+        let moved = cfg
+            .services
+            .iter()
+            .find(|s| s.id != "claude")
+            .expect("偏离的内置要转成自定义");
+        assert!(moved.custom);
+        assert_eq!(moved.url, "https://mirror.example.com/", "用户填的地址要留着");
+        assert_eq!(
+            cfg.last_urls.get(&moved.id).map(String::as_str),
+            Some("https://mirror.example.com/chat"),
+            "上次停留的页面要跟到新 id"
+        );
+        assert!(
+            !cfg.last_urls.contains_key("claude"),
+            "官方条目不能继承镜像站的页面"
+        );
+        assert!(
+            cfg.services.iter().any(|s| s.id == "claude" && !s.custom),
+            "官方那条要补回来"
+        );
+        assert_eq!(
+            cfg.pending_relocate,
+            vec![("claude".to_string(), moved.id.clone())]
+        );
+    }
+
+    /// 这一版之前内置是可以删的。删掉的内置补回来时要收进「已收起」，
+    /// 不能重新占据标签栏——用户当初删它就是在表达「不要了」。
+    #[test]
+    fn deleted_builtin_comes_back_hidden() {
+        let mut cfg = Config::default();
+        cfg.services_version = 2;
+        cfg.services.retain(|s| s.id != "glm");
+
+        cfg.normalize();
+
+        let glm = cfg.services.iter().find(|s| s.id == "glm").expect("要补回来");
+        assert!(glm.hidden, "用户删过的内置要收起来");
+        let deepseek = cfg.services.iter().find(|s| s.id == "deepseek").unwrap();
+        assert!(!deepseek.hidden, "没删过的不能跟着一起收起");
+    }
+
+    /// 升到当前版本之后内置删不掉，缺失只可能是本次新维护的站点：正常显示。
+    #[test]
+    fn missing_builtin_is_shown_after_upgrade() {
+        let mut cfg = Config::default();
+        assert_eq!(cfg.services_version, SERVICES_VERSION);
+        cfg.services.retain(|s| s.id != "glm");
+
+        cfg.normalize();
+
+        let glm = cfg.services.iter().find(|s| s.id == "glm").unwrap();
+        assert!(!glm.hidden, "升级完之后新加的站点应该直接显示");
+    }
+
+    /// 被转成自定义的是「改过网址」，不是「删过」。官方那条补回来要正常显示，
+    /// 不能被误收进已收起——这取决于升级前的条目清单是否在转换之前采集。
+    #[test]
+    fn split_builtin_is_not_treated_as_deleted() {
+        let mut cfg = Config::default();
+        cfg.services_version = 2;
+        let claude = cfg.services.iter_mut().find(|s| s.id == "claude").unwrap();
+        claude.url = "https://mirror.example.com/".into();
+
+        cfg.normalize();
+
+        let claude = cfg
+            .services
+            .iter()
+            .find(|s| s.id == "claude" && !s.custom)
+            .expect("官方那条要补回来");
+        assert!(!claude.hidden, "改过网址不等于删过，官方条目要正常显示");
+    }
+
+    /// 已经迁移过的配置：网址和清单不一致只可能是官方换的域名，直接覆盖，
+    /// 不能又拆出一个自定义站点来。
+    #[test]
+    fn upgraded_config_overwrites_official_url_instead_of_splitting() {
+        let mut cfg = Config::default();
+        let total = cfg.services.len();
+        let claude = cfg.services.iter_mut().find(|s| s.id == "claude").unwrap();
+        claude.url = "https://old-claude.example.com/".into();
+        cfg.last_urls
+            .insert("claude".into(), "https://old-claude.example.com/chat".into());
+
+        cfg.normalize();
+
+        assert!(cfg.pending_relocate.is_empty(), "已经迁移过的配置不再拆条目");
+        assert_eq!(cfg.services.len(), total, "不能多出一个自定义站点");
+        let claude = cfg.services.iter().find(|s| s.id == "claude").unwrap();
+        assert_eq!(claude.url, "https://claude.ai/", "网址以清单为准");
+        assert!(
+            !cfg.last_urls.contains_key("claude"),
+            "旧域名上的停留页面要清掉"
+        );
+    }
+
+    #[test]
+    fn normalize_leaves_a_fresh_config_untouched() {
+        let mut cfg = Config::default();
+        let before = cfg.services.clone();
+        cfg.normalize();
+        assert_eq!(cfg.services, before, "全新配置不该被改动");
+        assert!(cfg.pending_relocate.is_empty());
+        assert!(cfg.last_urls.is_empty());
+    }
 
     #[test]
     fn window_size_survives_config_roundtrip_and_old_configs_still_load() {
