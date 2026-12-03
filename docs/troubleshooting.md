@@ -9,6 +9,7 @@
 | `npm run tauri:dev` 报 `failed to run 'cargo metadata' ... No such file or directory` | 机器上没有 Rust。装 rustup + 平台 C 工具链，步骤见 [build.md 环境准备](build.md#1-环境准备) |
 | 链接阶段报 `link.exe not found` | Windows 缺 MSVC 生成工具。`rustup` 不会代装，要单独装 Build Tools（「使用 C++ 的桌面开发」），同上 |
 | 外壳空白 / 按钮点了没反应 | 先跑 `npm run test:ui-module`，它能抓到「模块顶层求值就抛错」这类白屏。也确认是用 `tauri:dev` 起的——单独跑 Vite 没有 Rust 命令，按钮自然不会响应 |
+| 窗口出来了，但内容区一直纯白，日志停在「窗口几何」 | WebView2 的 Chromium 沙箱子进程没能创建。多见于把 dev 跑在受限环境里（第三方沙箱、终端管控软件），见文末「开发提示」里的「窗口白屏，但进程是活的」 |
 | 改了 `assets/logos` 但标签 logo 没变 | 跑 `npm run icons` 重新生成（写到 `src-ui/public/`），再重启应用 |
 | 打包后标签栏的 logo 全是破图 | 确认 `src-ui/public/icons/` 有文件，且 `npm run check:icons` 通过 |
 
@@ -68,6 +69,33 @@
 ---
 
 ## 开发提示（踩过的坑）
+
+**窗口白屏，但进程是活的。** 症状：`tauri:dev` 起来后标题栏正常、能拖动、托盘也有，内容区却一直纯白；
+终端日志停在「窗口几何」，始终不打印「外壳 webview 已创建」；`cargo test` 和前端构建都正常。
+
+这不是应用缺陷，是 **WebView2 的 Chromium 沙箱子进程没能创建**，`add_child` 一直等下去、主线程也就一直卡着。
+判别办法是数进程：
+
+```
+tasklist | findstr msedgewebview2
+```
+
+正常应该是 1 个 browser 进程 + 它下面约 4 个子进程（renderer / gpu / utility）；只剩一个 browser、没有子进程，
+就是被外部拦了。
+
+常见来源是**把 dev 跑在受限环境里**：自动化工具的沙箱包装（进程被包在 `sandbox-cli.exe` 之类的外壳下）、
+终端管控软件、或者被套在受限 job 里。验证方式是加一条浏览器参数：
+
+```bash
+WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--no-sandbox npm run tauri:dev
+```
+
+能正常渲染就说明是这个原因。**但这只是排错手段，不要写进产品**——等于关掉浏览器沙箱，而且
+DeepSeek 这类站点会识别到无沙箱环境、弹「使用环境异常」的风控。真要解决，从交互式终端直接启动，
+或者让管控软件放行 `msedgewebview2.exe`。
+
+也别为此去改 `create_shell` 的线程模型：把它从 `setup` 主线程挪到后台线程，在受限环境里一样白屏，
+只是把「卡在哪儿」变得更难判断。
 
 **别在主线程上改全局快捷键注册表。** `tauri-plugin-global-shortcut` 在 Windows 上把隐藏窗口建在主线程，
 `WM_HOTKEY` 也就派发在主线程；派发时它持着自己的注册表锁调用我们的闭包，而 `unregister` / `on_shortcut`
