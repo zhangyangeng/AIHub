@@ -190,15 +190,21 @@ async function applyDrop(dragId: string): Promise<boolean> {
   return true;
 }
 
-/** 拖拽排序：只排「顶栏上看得见的」，主进程会把收起来的服务按原相对位置塞回去 */
+/** 拖拽排序：可见标签按拖拽结果重排，收起来的服务留在数组原位 */
 async function moveTab(dragId: string, targetId: string, after: boolean) {
-  const ids = appStore().services.filter((s) => !s.hidden).map((s) => s.id);
-  const from = ids.indexOf(dragId);
+  const services = appStore().services;
+  const visible = services.filter((s) => !s.hidden).map((s) => s.id);
+  const from = visible.indexOf(dragId);
   if (from < 0) return;
-  ids.splice(from, 1);
-  const at = ids.indexOf(targetId);
+  visible.splice(from, 1);
+  const at = visible.indexOf(targetId);
   if (at < 0) return;
-  ids.splice(after ? at + 1 : at, 0, dragId);
+  visible.splice(after ? at + 1 : at, 0, dragId);
+
+  // 把新的可见顺序填回原来的「可见槽位」，收起来的留在原位。
+  // 只传可见 id 的话，主进程只能把它们接在末尾——收起再放回就跑最后去了。
+  let next = 0;
+  const ids = services.map((s) => (s.hidden ? s.id : visible[next++]));
   const res = await api.reorderServices(ids);
   if (!res || !res.ok) toast((res && res.error) || '排序失败', true);
 }
