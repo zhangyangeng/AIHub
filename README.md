@@ -8,12 +8,12 @@
 
 <img src="assets/brand/logo.png" alt="Aihub" width="420" />
 
-把 DeepSeek、ChatGPT、Claude、豆包、Kimi、智谱 GLM、Gemini 等网页版 AI 应用聚合到一个窗口里，
+把 DeepSeek、ChatGPT、Claude、豆包、Kimi、智谱 GLM、千问、Gemini 等网页版 AI 应用聚合到一个窗口里，
 用顶部标签切换，**每个服务的登录态各自独立保存、下次启动保持登录**。
 
-内置站点：**DeepSeek / ChatGPT / Claude / 豆包 / Kimi / 智谱 GLM / Gemini**，
+内置站点：**DeepSeek / ChatGPT / Claude / 豆包 / Kimi / 智谱 GLM / 千问 / Gemini**，
 每个都自带一份本地 logo（不依赖网站 favicon，也不用点开才显示），
-想加别家（通义、元宝、文心、Grok、Mistral……）在设置里「填名字 + 网址」就行。
+想加别家（元宝、文心、Grok、Mistral……）在设置里「填名字 + 网址」就行。
 
 技术路线是「网页套壳」：不使用官方 API，直接嵌入各家网页，所以功能、界面永远和官网一致，
 也不需要自己维护模型适配。

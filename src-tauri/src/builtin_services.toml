@@ -14,6 +14,11 @@
 #   4. 不要改已有条目的 id：id 同时是 WebView2 的分区目录名，换了等于丢登录态
 #
 # 改网址、改名字、改配色同理：直接改这里，下次启动用户就会拿到新值。
+#
+# 顺序：国内站点在前、国际在后，组内按 id 的 ASCII 升序——id 是稳定键，
+# 加新站点时该怎么插一眼能推出来。这个顺序只决定两件事：全新安装时的标签顺序、
+# 以后新增站点追加到末尾时的先后。已有用户的标签顺序是用户状态（存在
+# config.json 的 services 数组里），调整这里的顺序不会动他们。
 
 [[service]]
 id = "deepseek"
@@ -21,6 +26,35 @@ name = "DeepSeek"
 url = "https://chat.deepseek.com/"
 color = "#4d6bfe"
 icon = "deepseek"
+
+[[service]]
+id = "doubao"
+name = "豆包"
+url = "https://www.doubao.com/chat/"
+color = "#2f7cf6"
+icon = "doubao"
+
+[[service]]
+id = "glm"
+name = "智谱 GLM"
+url = "https://chatglm.cn/"
+color = "#3b5bfd"
+# 图标文件叫 chatglm，和 id 不一致，别顺手"修正"成 glm
+icon = "chatglm"
+
+[[service]]
+id = "kimi"
+name = "Kimi"
+url = "https://www.kimi.com/"
+color = "#1f2329"
+icon = "kimi"
+
+[[service]]
+id = "qwen"
+name = "千问"
+url = "https://www.qianwen.com/"
+color = "#6336e7"
+icon = "qwen"
 
 [[service]]
 id = "chatgpt"
@@ -35,28 +69,6 @@ name = "Claude"
 url = "https://claude.ai/"
 color = "#d97757"
 icon = "claude"
-
-[[service]]
-id = "doubao"
-name = "豆包"
-url = "https://www.doubao.com/chat/"
-color = "#2f7cf6"
-icon = "doubao"
-
-[[service]]
-id = "kimi"
-name = "Kimi"
-url = "https://www.kimi.com/"
-color = "#1f2329"
-icon = "kimi"
-
-[[service]]
-id = "glm"
-name = "智谱 GLM"
-url = "https://chatglm.cn/"
-color = "#3b5bfd"
-# 图标文件叫 chatglm，和 id 不一致，别顺手"修正"成 glm
-icon = "chatglm"
 
 [[service]]
 id = "gemini"

@@ -675,6 +675,23 @@ pub fn services_reorder(app: AppHandle, ids: Vec<String>) -> CmdResult<serde_jso
     })
 }
 
+/// 按内置清单的顺序重排标签栏。
+///
+/// 内置站点按清单顺序排前面；自定义站点没有「默认位置」可言，按用户现有的相对
+/// 顺序接在后面。收起的条目也在 `services` 数组里，跟着自己的分组走，不会因此
+/// 掉到最后——`hidden` 只影响显示，不影响位置。
+///
+/// 是用户主动点的操作，不参与启动流程：别人的布局不会被它动。
+#[tauri::command]
+pub fn services_reset_order(app: AppHandle) -> CmdResult<serde_json::Value> {
+    mutate(&app, |cfg| {
+        let ordered = crate::services::reset_order(&cfg.services);
+        let changed = ordered != cfg.services;
+        cfg.services = ordered;
+        Ok(serde_json::json!({ "ok": true, "changed": changed }))
+    })
+}
+
 // ---------------------------------------------------------------------------
 // 偏好
 // ---------------------------------------------------------------------------
@@ -1238,6 +1255,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         layout_swap, layout_place, layout_remove_pane,
         layout_drag, layout_drag_end, pane_focus,
         services_add, services_update, services_remove, services_set_hidden, services_reorder,
+        services_reset_order,
         config_set_hibernate,
         config_set_theme, config_set_hotkey, config_get_hotkey,
         services_available, services_add_builtin,

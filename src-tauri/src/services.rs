@@ -124,6 +124,71 @@ pub fn split_drifted_builtins(services: Vec<Service>) -> (Vec<Service>, Vec<(Str
     (list, renamed)
 }
 
+/// 自定义站点占住了内置站点的 id 时，把槽位归位。
+///
+/// 自定义条目的 id 取自用户填的名字，用户完全可能先自己加了个「千问」，
+/// 官方后来才把它收进内置清单。这时 `sync_builtins` 会按 id 判定「已经有了」
+/// 而跳过，官方那条一辈子都落不下来。
+///
+/// 分两种处理：
+/// - 网址本来就是官方那个站点：直接转成内置，位置和 `hidden` 保留，id 不变，
+///   分区目录、登录态都不用动；
+/// - 网址是别的站点（镜像站、第三方前端）：换一个不冲突的 id 让开槽位，
+///   返回改名表交调用方搬目录，登录态跟到新 id 上。
+pub fn adopt_builtin_slots(services: Vec<Service>) -> (Vec<Service>, Vec<(String, String)>) {
+    let defaults = default_services();
+    let mut used: Vec<String> = services.iter().map(|s| s.id.clone()).collect();
+    let mut renamed: Vec<(String, String)> = Vec::new();
+
+    let list = services
+        .into_iter()
+        .map(|mut svc| {
+            if !svc.custom {
+                return svc;
+            }
+            let Some(def) = defaults.iter().find(|d| d.id == svc.id) else {
+                return svc;
+            };
+            if same_site(&svc.url, &def.url) {
+                let mut fresh = def.clone();
+                fresh.hidden = svc.hidden;
+                return fresh;
+            }
+            let old_id = svc.id.clone();
+            let new_id = unique_id(&old_id, &svc.url, &used);
+            used.push(new_id.clone());
+            svc.id = new_id.clone();
+            renamed.push((old_id, new_id));
+            svc
+        })
+        .collect();
+
+    (list, renamed)
+}
+
+/// 按内置清单的顺序重排标签栏。
+///
+/// 内置站点按清单顺序排前面；自定义站点没有「默认位置」可言，按它们现有的相对
+/// 顺序接在后面。已经下线但还留着的内置条目同理，跟自定义排在一起。
+///
+/// `hidden` 只影响显示，不影响位置：收起的条目跟着自己的分组走，不会因此掉到最后。
+/// 这是用户主动触发的操作，不参与启动流程——没人点，别人的布局不会被它动。
+pub fn reset_order(services: &[Service]) -> Vec<Service> {
+    let defaults = default_services();
+    let mut ordered: Vec<Service> = Vec::with_capacity(services.len());
+    for def in &defaults {
+        if let Some(svc) = services.iter().find(|s| s.id == def.id) {
+            ordered.push(svc.clone());
+        }
+    }
+    for svc in services {
+        if !ordered.iter().any(|s| s.id == svc.id) {
+            ordered.push(svc.clone());
+        }
+    }
+    ordered
+}
+
 /// 两个网址是不是同一个站点：只比 host，忽略协议、路径、参数和末尾斜杠。
 /// 用户只是加了个结尾的 `/` 或查询串，不该被当成"他接管了这个槽位"。
 fn same_site(a: &str, b: &str) -> bool {
@@ -272,5 +337,103 @@ mod tests {
         let (list, renamed) = split_drifted_builtins(vec![same]);
         assert!(renamed.is_empty(), "只是少了末尾斜杠，不算被改过");
         assert!(list[0].hidden);
+    }
+
+    #[test]
+    fn custom_site_on_a_builtin_slot_is_adopted() {
+        let mine = Service {
+            id: "qwen".into(),
+            name: "qwen".into(),
+            url: "https://www.qianwen.com/".into(),
+            color: String::new(),
+            icon: String::new(),
+            custom: true,
+            hidden: true,
+        };
+
+        let (list, renamed) = adopt_builtin_slots(vec![mine]);
+        assert!(renamed.is_empty(), "网址就是官方那个，不用搬目录");
+        let qwen = &list[0];
+        assert_eq!(qwen.id, "qwen", "id 不变，登录态留在原来的分区目录里");
+        assert!(!qwen.custom, "并进内置之后归官方维护");
+        assert_eq!(qwen.name, "千问");
+        assert!(qwen.hidden, "收起是用户的选择，要保留");
+    }
+
+    #[test]
+    fn custom_mirror_vacates_the_builtin_slot() {
+        let mine = Service {
+            id: "qwen".into(),
+            name: "千问镜像".into(),
+            url: "https://chat.qwen.ai/".into(),
+            color: String::new(),
+            icon: String::new(),
+            custom: true,
+            hidden: false,
+        };
+
+        let (list, renamed) = adopt_builtin_slots(vec![mine]);
+        let moved = &list[0];
+        assert!(moved.custom, "镜像站还是自定义站点");
+        assert_ne!(moved.id, "qwen", "要给内置那条让开 id");
+        assert_eq!(moved.url, "https://chat.qwen.ai/");
+        assert_eq!(renamed, vec![("qwen".to_string(), moved.id.clone())]);
+
+        let synced = sync_builtins(list);
+        assert!(
+            synced.iter().any(|s| s.id == "qwen" && !s.custom),
+            "让开之后内置那条才能落下来"
+        );
+    }
+
+    #[test]
+    fn custom_site_with_a_free_id_is_untouched() {
+        let mine = Service {
+            id: "my-qwen".into(),
+            name: "千问".into(),
+            url: "https://www.qianwen.com/".into(),
+            color: String::new(),
+            icon: String::new(),
+            custom: true,
+            hidden: false,
+        };
+        let (list, renamed) = adopt_builtin_slots(vec![mine.clone()]);
+        assert!(renamed.is_empty());
+        assert_eq!(list[0], mine, "没占内置槽位就不该被动");
+    }
+
+    /// 恢复默认顺序：内置按清单排前面，自定义和已下线的内置接在后面。
+    #[test]
+    fn reset_order_puts_builtins_first_then_the_rest() {
+        let mine = Service {
+            id: "mine".into(),
+            name: "我的".into(),
+            url: "https://example.com/".into(),
+            color: String::new(),
+            icon: String::new(),
+            custom: true,
+            hidden: false,
+        };
+        let list = vec![mine.clone(), svc("gemini", "https://gemini.google.com/app")];
+
+        let out = reset_order(&list);
+        let ids: Vec<&str> = out.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, vec!["gemini", "mine"], "内置在前，自定义接在后面");
+        assert!(out[1].custom, "自定义条目不能被改写");
+        assert_eq!(out[1].name, "我的");
+    }
+
+    /// 收起的站点也跟着自己的分组走，不能因为看不见就被丢到末尾。
+    #[test]
+    fn reset_order_keeps_hidden_sites_in_place() {
+        let mut hidden = svc("claude", "https://claude.ai/");
+        hidden.hidden = true;
+
+        // 传进来时 gemini 在前，清单里 claude 在 gemini 之前
+        let out = reset_order(&[svc("gemini", "https://gemini.google.com/app"), hidden]);
+        let ids: Vec<&str> = out.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, vec!["claude", "gemini"], "收起的 claude 仍排在 gemini 前面");
+        assert!(out[0].hidden, "hidden 是用户的选择，重排不能动它");
+        assert_eq!(out.len(), 2, "只排传进来的这两条，不能凭空补别的");
     }
 }

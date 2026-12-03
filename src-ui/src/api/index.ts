@@ -89,6 +89,7 @@ export const api: AihubApi = {
   removeService: (id, wipe) => invoke('services_remove', { id, wipe: Boolean(wipe) }),
   setServiceHidden: (id, hidden) => invoke('services_set_hidden', { id, hidden: Boolean(hidden) }),
   reorderServices: (ids) => invoke('services_reorder', { ids }),
+  resetServiceOrder: () => invoke('services_reset_order'),
   availableServices: () => invoke('services_available'),
   addBuiltin: (id) => invoke('services_add_builtin', { id }),
 

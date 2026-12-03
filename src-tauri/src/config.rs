@@ -13,7 +13,8 @@ use std::path::PathBuf;
 
 use crate::layout::{normalize_weights, MAX_PANES};
 use crate::services::{
-    default_services, split_drifted_builtins, sync_builtins, Service, SERVICES_VERSION,
+    adopt_builtin_slots, default_services, split_drifted_builtins, sync_builtins, Service,
+    SERVICES_VERSION,
 };
 
 pub const CONFIG_VERSION: u32 = 5; // 3 -> 4：新增 always_on_top / tab_bar_visible；4 -> 5：新增 auto_start
@@ -258,7 +259,15 @@ impl Config {
     pub fn normalize(&mut self) {
         self.window_size = self.window_size.filter(|size| size.valid());
 
-        // 1) 一次性迁移：内置改成只读之前，条目的网址是能改的。只有从更老的
+        // 1) id 归位：id 同时是分区目录名，也是内置内容对齐的依据。
+        //    自定义条目占住了某个内置的 id 时先处理掉——同站点的并进内置，
+        //    不同站点的让开（目录跟着搬），否则内置那条永远落不下来。
+        let mut relocated: Vec<(String, String)> = Vec::new();
+        let (services, renamed) = adopt_builtin_slots(std::mem::take(&mut self.services));
+        relocated.extend(renamed);
+        self.services = services;
+
+        // 2) 一次性迁移：内置改成只读之前，条目的网址是能改的。只有从更老的
         //    配置升上来时才需要处理——之后用户改不了内置，网址和清单不一致
         //    只可能是官方换的域名，那时候按清单覆盖才是对的。
         //
@@ -270,17 +279,20 @@ impl Config {
         if upgrading {
             existing = self.services.iter().map(|s| s.id.clone()).collect();
             let (services, renamed) = split_drifted_builtins(std::mem::take(&mut self.services));
-            for (old_id, new_id) in renamed {
-                // 「上次停留的页面」也跟着走，否则用户打开复制出来的站点会回到首页
-                if let Some(url) = self.last_urls.remove(&old_id) {
-                    self.last_urls.insert(new_id.clone(), url);
-                }
-                self.pending_relocate.push((old_id, new_id));
-            }
+            relocated.extend(renamed);
             self.services = services;
         }
 
-        // 2) 每次启动：内置内容对齐随包清单，hidden 和顺序保留
+        // 改了 id 的条目：「上次停留的页面」和分区目录都要跟着走，
+        // 否则用户打开新条目会回到首页、登录态也没了
+        for (old_id, new_id) in relocated {
+            if let Some(url) = self.last_urls.remove(&old_id) {
+                self.last_urls.insert(new_id.clone(), url);
+            }
+            self.pending_relocate.push((old_id, new_id));
+        }
+
+        // 3) 每次启动：内置内容对齐随包清单，hidden 和顺序保留
         let before: Vec<(String, String)> = self
             .services
             .iter()
@@ -288,7 +300,7 @@ impl Config {
             .collect();
         self.services = sync_builtins(std::mem::take(&mut self.services));
 
-        // 3) 用户删掉的内置：官方条目补回来，但收进「已收起」，不重新占标签栏。
+        // 4) 用户删掉的内置：官方条目补回来，但收进「已收起」，不重新占标签栏。
         //    用户当初删它就是在说「不要了」，升级不该把这个意思翻过来。
         //    只在这一版生效：之后内置删不掉，缺失只可能是本次新维护的站点，
         //    那种情况走上面的默认路径，直接显示。
@@ -590,6 +602,87 @@ mod tests {
         );
     }
 
+    /// 用户先自己加了个「千问」，官方后来把它收进内置：同一个站点就直接并进内置，
+    /// 位置、`hidden`、分区目录都留在原地，登录态不用重登。
+    #[test]
+    fn custom_site_on_a_builtin_slot_becomes_builtin_in_place() {
+        let mut cfg = Config::default();
+        // 0.5.5 的存量配置就停在这个版本号上，升级路径要一起走一遍
+        cfg.services_version = 2;
+        cfg.services.retain(|s| s.id != "qwen");
+        cfg.services.insert(
+            1,
+            Service {
+                id: "qwen".into(),
+                name: "qwen".into(),
+                url: "https://www.qianwen.com/".into(),
+                color: String::new(),
+                icon: String::new(),
+                custom: true,
+                hidden: false,
+            },
+        );
+        cfg.last_urls
+            .insert("qwen".into(), "https://www.qianwen.com/chat/abc".into());
+
+        cfg.normalize();
+
+        let hits: Vec<&Service> = cfg.services.iter().filter(|s| s.id == "qwen").collect();
+        assert_eq!(hits.len(), 1, "不能同时留一条自定义和一条内置");
+        assert!(!hits[0].custom);
+        assert_eq!(hits[0].name, "千问");
+        assert!(!hits[0].hidden, "他自己加的那条本来就显示着");
+        assert_eq!(cfg.services[1].id, "qwen", "位置保留");
+        assert!(
+            cfg.last_urls.contains_key("qwen"),
+            "同一个分区目录，上次停留的页面照旧"
+        );
+        assert!(cfg.pending_relocate.is_empty(), "id 没变，不用搬目录");
+    }
+
+    /// 自定义条目占着内置的 id，但指向别的站点：让它换 id 走开，
+    /// 目录跟着搬，内置那条才有位置落下来。
+    #[test]
+    fn custom_mirror_on_a_builtin_slot_leaves() {
+        let mut cfg = Config::default();
+        cfg.services.retain(|s| s.id != "qwen");
+        cfg.services.push(Service {
+            id: "qwen".into(),
+            name: "千问镜像".into(),
+            url: "https://chat.qwen.ai/".into(),
+            color: String::new(),
+            icon: String::new(),
+            custom: true,
+            hidden: false,
+        });
+        cfg.last_urls
+            .insert("qwen".into(), "https://chat.qwen.ai/chat/def".into());
+
+        cfg.normalize();
+
+        let builtin = cfg
+            .services
+            .iter()
+            .find(|s| s.id == "qwen" && !s.custom)
+            .expect("内置那条要补回来");
+        assert_eq!(builtin.name, "千问");
+        let moved = cfg
+            .services
+            .iter()
+            .find(|s| s.custom)
+            .expect("镜像站要留着");
+        assert_eq!(moved.url, "https://chat.qwen.ai/");
+        assert_eq!(
+            cfg.last_urls.get(&moved.id).map(String::as_str),
+            Some("https://chat.qwen.ai/chat/def"),
+            "上次停留的页面要跟到新 id"
+        );
+        assert_eq!(
+            cfg.pending_relocate,
+            vec![("qwen".to_string(), moved.id.clone())]
+        );
+    }
+
     #[test]
     fn normalize_leaves_a_fresh_config_untouched() {
         let mut cfg = Config::default();
@@ -637,7 +730,11 @@ mod tests {
     fn empty_config_gets_all_defaults() {
         let mut cfg: Config = serde_json::from_str("{}").expect("空对象应能反序列化");
         cfg.normalize();
-        assert_eq!(cfg.services.len(), 7, "应补齐 7 个内置站点");
+        assert_eq!(
+            cfg.services.len(),
+            default_services().len(),
+            "内置站点要按清单补齐"
+        );
         assert!(cfg.always_on_top, "置顶默认开启（用户明确要求）");
         assert!(cfg.tab_bar_visible, "标签栏默认显示");
         assert!(!cfg.auto_start, "开机自启默认关闭：不打招呼就往系统里装启动项不合适");

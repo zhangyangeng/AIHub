@@ -189,6 +189,7 @@ export interface AihubApi {
   removeService: (id: string, wipe: boolean) => Promise<{ ok: boolean; error?: string; state?: AppState }>;
   setServiceHidden: (id: string, hidden: boolean) => Promise<{ ok: boolean; error?: string }>;
   reorderServices: (ids: string[]) => Promise<{ ok: boolean; error?: string }>;
+  resetServiceOrder: () => Promise<{ ok: boolean; changed?: boolean; error?: string }>;
   availableServices: () => Promise<{ id: string; name: string; icon?: string }[]>;
   addBuiltin: (id: string) => Promise<{ ok: boolean; error?: string }>;
 
