@@ -754,6 +754,10 @@ pub fn apply_theme(app: &AppHandle, theme: &str) {
     if let Err(err) = window.set_theme(native_theme(theme)) {
         eprintln!("[aihub] 应用主题失败: {err}");
     }
+    // 系统标题栏的底色是 DWM 单独记着的一份值，不跟着 window.set_theme 走：
+    // 只推 set_theme 的话标签栏变深了、标题栏还停在上一档，顶部重新裂成两条。
+    // 所以每次换主题都要再染一遍（见 titlebar.rs）。
+    crate::titlebar::tint(&window, theme);
 }
 
 #[tauri::command]

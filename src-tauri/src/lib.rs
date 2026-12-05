@@ -17,6 +17,7 @@ pub mod login;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod services;
+pub mod titlebar;
 pub mod topmost;
 pub mod views;
 pub mod webdav;
@@ -1011,6 +1012,9 @@ pub fn run() {
     // 窗口一建出来就得带上上次选的主题，否则启动瞬间是「跟随系统」，
     // 要等用户再点一次设置才纠正过来（见 commands::apply_theme 的注释）。
     let start_theme = commands::native_theme(&config.theme);
+    // 标题栏染色要的是配置里的原值（"dark" / "light" / "system"），
+    // 而 config 在下面就被移进 AppState 了，先留一份字符串（见 titlebar::tint）。
+    let start_theme_choice = config.theme.clone();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -1088,6 +1092,17 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             macos::install_app_icon(app.handle());
 
+            // 系统标题栏走 Win11 自己的一套配色，和 44px 标签栏的底色对不上，
+            // 中间再压一道系统画的边框，顶部看着就是两条平行的杠。把标题栏底色、
+            // 标题文字、窗口边框这三处改成标签栏的值，两块就并成一块了；
+            // 按钮、拖拽、贴边、Snap 布局全都还是系统在管（见 titlebar.rs）。
+            //
+            // 放在建 webview 之前：此刻窗口已经存在、尺寸也定了，后面不会再有人改它。
+            #[cfg(windows)]
+            if !titlebar::tint(&window, &start_theme_choice) {
+                eprintln!("[aihub] 标题栏染色未生效（需要 Windows 11 22H2 及以上），仍是系统配色");
+            }
+
             let size = window.inner_size()?;
             let scale = window.scale_factor().unwrap_or(1.0);
             let w = size.width as f64 / scale;
@@ -1139,6 +1154,17 @@ pub fn run() {
                     restore_pin_if_bounced_back(&resize_handle);
                     // 拿回焦点期间接管 Ctrl+,（站点视图盖着外壳时只有它能收到）
                     request_shortcut_sync(&resize_handle);
+                }
+                WindowEvent::ThemeChanged(_) => {
+                    // 用户在系统设置里换了深浅色。只有「跟随系统」时才跟：固定深/浅的话，
+                    // 这个事件说的是系统配色变了，我们那档是用户显式选的，重染等于把它改掉。
+                    let cfg = resize_handle.state::<AppState>().snapshot();
+                    if cfg.theme != "system" {
+                        return;
+                    }
+                    if let Some(win) = resize_handle.get_window(MAIN_WINDOW) {
+                        titlebar::follow_system_theme(&win);
+                    }
                 }
                 WindowEvent::CloseRequested { api, .. } => {
                     save_window_preferences(&resize_handle);

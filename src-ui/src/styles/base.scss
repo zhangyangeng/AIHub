@@ -22,7 +22,9 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 8px;
+  /* 左边 4px、右边 8px：左边收窄是为了让第一个标签的 favicon 落到 x=9，
+     和系统标题栏的应用图标严格对齐（见 .tab 的左内边距）。 */
+  padding: 0 8px 0 4px;
   background: var(--bar-bg);
   border-bottom: 1px solid var(--bar-border);
   -webkit-app-region: drag;
@@ -306,14 +308,16 @@ body.dragging-tab .dz.empty.hot {
   flex: 0 1 auto;
   height: 30px;
   max-width: 210px;
-  /* 收缩下限 = 左内边距 12 + 图标 16 + 间隙 6 + 右内边距 20。
+  /* 收缩下限 = 左内边距 5 + 图标 16 + 间隙 6 + 右内边距 20。
      再窄图标就要被挤出盒子裁掉了，所以到此为止，放不下的部分交给横向滚动。 */
-  min-width: 54px;
+  min-width: 47px;
   /* 右边 20px 是 ✕ 的固定槽位（✕ 宽 16 + 右边缘 2 + 2px 间隙）。
      必须常驻、不能只在内边距上做文章：标签宽是「按内容撑开」的，
      任何给 .name 加的内边距都会把整个标签一起撑宽，文字照样伸到 ✕ 底下。
      常驻之后文字在槽位前就被省略号截断，✕ 落在空白上，不再压字。 */
-  padding: 0 20px 0 12px;
+  /* 左边 5px：配合 #bar 的 4px 左内边距，favicon 左边缘落在 x=9，
+     和系统标题栏的应用图标同一条线。少一分则图标被 pill 圆角切到。 */
+  padding: 0 20px 0 5px;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -459,7 +463,7 @@ body.dragging-tab .dz.empty.hot {
   -webkit-app-region: no-drag;
 }
 
-#tools { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+#tools { display: flex; align-items: center; gap: 4px; -webkit-app-region: no-drag; }
 .icon-btn {
   display: grid;
   place-items: center;
@@ -477,6 +481,16 @@ body.dragging-tab .dz.empty.hot {
 }
 .icon-btn.on { background: var(--active); color: var(--fg-strong); }
 .icon-btn svg { width: 16px; height: 16px; }
+/* 描边统一到这里，不要让每个 svg 自己写 stroke-width 属性。
+   16px 显示 / 24 viewBox × 1.5 = 正好 1 物理像素：四个图标的每根线都落在
+   整像素上，锐度才一致。原来写 2（=1.33px）每个图标的抗锯齿落点都不同，
+   看着一个发灰一个发实，这也是「这组图标不像一套」的一半原因。
+   属性选择器优先级低于任何作者规则，所以这里能盖掉 svg 上的 stroke-width="2"。
+
+   四个图标一律吃这条，包括加号。加号的字形已经从 5..19 放大到 3..21
+   （12px，和房子同宽），尺寸追平之后不该再额外加粗：1.33px 的线落在整数
+   坐标上会被摊成两列半透明像素，实测最暗亮度 130，而另外三个是 113。 */
+.icon-btn svg * { stroke-width: 1.5; }
 .icon-btn { position: relative; }
 .icon-btn .badge {
   position: absolute;

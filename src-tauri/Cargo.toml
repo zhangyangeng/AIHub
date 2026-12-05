@@ -53,6 +53,9 @@ reqwest_dav = "0.1"
 windows = { version = "0.58", features = [
   "Win32_Foundation",
   "Win32_UI_WindowsAndMessaging",
+  # 标题栏染色（src/titlebar.rs）：DwmSetWindowAttribute。
+  # 只用到这一个函数，按 feature 切出来的绑定也就这一小块，不影响编译体积。
+  "Win32_Graphics_Dwm",
 ] }
 # 开机自启要写 HKCU 的 Run 键（见 src/autostart.rs）。
 # 直接用这个 crate 而不是引 tauri-plugin-autostart：那个版本要求 tauri ^2.12，

@@ -29,11 +29,11 @@ const tabsEl = ref<HTMLElement | null>(null);
  */
 const barWidth = ref(0);
 
-/** 每个标签要显示文字至少得有 86px：左内边距 12 + 图标 16 + 间隙 6 + 约 4 个字 + ✕ 槽位 20 */
-const MIN_TEXT_TAB = 86;
+/** 每个标签要显示文字至少得有 79px：左内边距 5 + 图标 16 + 间隙 6 + 约 4 个字 + ✕ 槽位 20 */
+const MIN_TEXT_TAB = 79;
 const TAB_GAP = 4;
-/** 顶栏里不归标签用的固定开销：左右 padding 16 + 三个栏间 gap 24 + 工具栏四个按钮 126 + 分隔最小宽 12 */
-const BAR_FURNITURE = 16 + 24 + 126 + 12;
+/** 顶栏里不归标签用的固定开销：左右 padding 12 + 三个栏间 gap 24 + 工具栏四个按钮 132 + 分隔最小宽 12 */
+const BAR_FURNITURE = 12 + 24 + 132 + 12;
 /** 文字模式下还要给主机名留位置（它最多 220px，实际常在一百出头，按 120 估） */
 const HOST_RESERVE = 120;
 
@@ -83,7 +83,7 @@ onMounted(() => {
   if (!bar) return;
   barWidth.value = bar.clientWidth;
   resizeObserver = new ResizeObserver((entries) => {
-    // 用 clientWidth（含 padding），和 BAR_FURNITURE 里的 16px 内边距口径一致
+    // 用 clientWidth（含 padding），和 BAR_FURNITURE 里的 12px 内边距口径一致
     const target = entries[0]?.target as HTMLElement | undefined;
     const w = target?.clientWidth ?? 0;
     if (Math.abs(w - barWidth.value) < 1) return;
