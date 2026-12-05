@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::layout::{normalize_weights, MAX_PANES};
 use crate::services::{
@@ -427,11 +427,46 @@ fn relocate_partition(old_id: &str, new_id: &str) {
     }
 }
 
+/// 读到比本版新的配置时，先复制一份再往下走。
+///
+/// 这是「降级运行」的兜底：用旧版打开新版写的 `config.json`，serde 不认识的新字段
+/// 会被静默丢弃，之后任意一次 `save()`（拖标签、切站点、改主题都算）就把它们永久写没了。
+/// 副本名带版本号，例如 `config.json.v6`，用户回退到新版时还能取回来。
+///
+/// 只备份一次：备份完照旧按本版读写，`normalize` 会把 `version` 写回本版的值，
+/// 下一次启动读到的就是本版版本号，不会再覆盖这份副本。
+///
+/// 备份失败也继续启动——少一份副本，总好过应用起不来。
+fn backup_if_from_newer(path: &Path, version: u32) -> Option<PathBuf> {
+    if version <= CONFIG_VERSION {
+        return None;
+    }
+    let bak = path.with_extension(format!("json.v{version}"));
+    match std::fs::copy(path, &bak) {
+        Ok(_) => {
+            eprintln!(
+                "[aihub] 配置来自更新的客户端（v{version}，本版 v{CONFIG_VERSION}），\
+                 已备份到 {}；本版只保留自己认识的字段",
+                bak.display()
+            );
+            Some(bak)
+        }
+        Err(err) => {
+            eprintln!("[aihub] 备份新版配置失败（继续以本版读写）: {err}");
+            None
+        }
+    }
+}
+
 pub fn load() -> Config {
     let path = config_path();
     let mut config = match std::fs::read_to_string(&path) {
         Ok(text) => match serde_json::from_str::<Config>(&text) {
-            Ok(cfg) => cfg,
+            Ok(cfg) => {
+                // 必须在 normalize 之前读 version：它末尾会把 version 改成当前值
+                backup_if_from_newer(&path, cfg.version);
+                cfg
+            }
             Err(err) => {
                 // 坏配置不能让应用起不来：备份一份再用默认值继续
                 eprintln!("[aihub] 配置无法解析，已备份为 config.json.bad: {err}");
@@ -862,5 +897,59 @@ mod tests {
     fn partition_dirs_are_unique_per_service() {
         // 两个服务共用一个目录 = 登录态互串，这是整个应用的核心卖点所在
         assert_ne!(partition_dir("claude"), partition_dir("chatgpt"));
+    }
+
+    /// 临时文件名带上测试名和进程号，避免并行跑时互相覆盖。
+    fn temp_config(name: &str) -> PathBuf {
+        let mut p = std::env::temp_dir();
+        p.push(format!("aihub-test-{}-{name}.json", std::process::id()));
+        p
+    }
+
+    /// 降级运行的关键兜底：新版写的配置被旧版读到，必须先留一份原样的副本，
+    /// 否则旧版随便 save 一次，新字段就永久没了。
+    #[test]
+    fn newer_config_is_copied_before_the_old_client_rewrites_it() {
+        let path = temp_config("newer");
+        let original = r#"{"version": 99, "theme": "future-only-field"}"#;
+        std::fs::write(&path, original).unwrap();
+
+        let bak = backup_if_from_newer(&path, 99).expect("高版本应当备份");
+        assert_eq!(bak, path.with_extension("json.v99"), "副本名要带版本号");
+        assert_eq!(std::fs::read_to_string(&bak).unwrap(), original, "副本必须是原样");
+
+        std::fs::remove_file(&path).ok();
+        std::fs::remove_file(&bak).ok();
+    }
+
+    #[test]
+    fn same_version_config_is_not_copied() {
+        // 正常启动不该在配置目录里堆文件名
+        let path = temp_config("same");
+        std::fs::write(&path, "{}").unwrap();
+        assert!(backup_if_from_newer(&path, CONFIG_VERSION).is_none());
+        assert!(backup_if_from_newer(&path, CONFIG_VERSION - 1).is_none());
+        assert!(!path.with_extension(format!("json.v{CONFIG_VERSION}")).exists());
+        std::fs::remove_file(&path).ok();
+    }
+
+    /// 备份只在第一次生效：之后文件已被本版写成自己的版本号，
+    /// 再启动就不会重复覆盖那份原始副本。
+    #[test]
+    fn the_copy_is_not_overwritten_by_the_already_downgraded_file() {
+        let path = temp_config("once");
+        std::fs::write(&path, r#"{"version": 99, "theme": "x"}"#).unwrap();
+        let bak = backup_if_from_newer(&path, 99).expect("第一次应备份");
+
+        // 模拟本版读完后写回：normalize 会把 version 落成本版的值
+        std::fs::write(&path, format!(r#"{{"version": {CONFIG_VERSION}}}"#)).unwrap();
+        assert!(
+            backup_if_from_newer(&path, CONFIG_VERSION).is_none(),
+            "已经降级过的文件不该再覆盖副本"
+        );
+        assert!(std::fs::read_to_string(&bak).unwrap().contains("theme"), "副本还是最初那份");
+
+        std::fs::remove_file(&path).ok();
+        std::fs::remove_file(&bak).ok();
     }
 }

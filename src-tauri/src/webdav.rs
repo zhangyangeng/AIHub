@@ -72,6 +72,28 @@ struct RemotePayload {
     config: Config,
 }
 
+/// 远端配置比本版新时拒绝导入，返回给用户看的理由。
+///
+/// 判据是内层 `config.version`（配置字段集版本），不是外壳的 `REMOTE_VERSION`：
+/// 后者只在同步载荷的结构变化时才抬，加一个配置字段它纹丝不动，拿它做闸永远拦不住。
+///
+/// 调用点必须排在 `normalize()` **之前**。`normalize` 末尾会无条件把 `version`
+/// 改写成 `CONFIG_VERSION`，先规整再比就永远相等，闸等于不存在。
+///
+/// 拦下来是因为这段路没有别的兜底：serde 不认识新字段时静默丢弃、不报错，
+/// 一旦 `save()` 就永久没了，而 `save()` 的触发点密到「拖个标签」就够。
+fn reject_if_newer(cfg: &Config) -> Option<String> {
+    let mine = config::CONFIG_VERSION;
+    if cfg.version <= mine {
+        return None;
+    }
+    Some(format!(
+        "云端配置来自更新的客户端（配置版本 v{}，本机 v{}）。\
+         直接导入会丢掉本机不认识的新设置，请先升级 Aihub 再下载",
+        cfg.version, mine
+    ))
+}
+
 /// 把「本机专属」的字段清空，只留跨平台安全的公共配置。
 ///
 /// 哪些字段为什么不能外传，见模块头「跨平台」一节。
@@ -281,6 +303,19 @@ pub async fn test_async(cred: WebdavCredential) -> SyncResult {
     }
 }
 
+/// 读云端配置的内层结构版本。读不到（还没上传过、网络抖动、内容不是配置）
+/// 返回 `None`——探测失败不该影响上传，那种情况下按「云端没有障碍」处理。
+///
+/// 两种历史格式都认：带外壳的 `RemotePayload`，和早期直接上传的裸 config。
+async fn cloud_config_version(client: &Client) -> Option<u32> {
+    let resp = client.get(&remote_file_path()).await.ok()?;
+    let text = String::from_utf8(resp.bytes().await.ok()?.to_vec()).ok()?;
+    match serde_json::from_str::<RemotePayload>(&text) {
+        Ok(p) => Some(p.config.version),
+        Err(_) => serde_json::from_str::<Config>(&text).ok().map(|c| c.version),
+    }
+}
+
 /// 上传：读本地 config.json，PUT 到远端。目录不存在先 MKCOL。
 pub async fn upload_async(cred: WebdavCredential) -> SyncResult {
     let client = match build_client(&cred) {
@@ -296,6 +331,19 @@ pub async fn upload_async(cred: WebdavCredential) -> SyncResult {
         // 这里不能当失败，否则第二次上传就报错。
         if error_code(&raw) != Some(405) {
             return SyncResult::err(humanize(&raw, "创建远端目录"));
+        }
+    }
+
+    // 云端如果是更新的客户端写的，这一 PUT 会把它的新字段永久抹掉——而且
+    // 是没法反悔的那种，云端只剩这一份。下载被上面那道闸拦住之后，用户很可能
+    // 转头点上传，所以这里也必须拦一次。
+    if let Some(v) = cloud_config_version(&client).await {
+        let mine = config::CONFIG_VERSION;
+        if v > mine {
+            return SyncResult::err(format!(
+                "云端配置来自更新的客户端（配置版本 v{v}，本机 v{mine}）。\
+                 上传会覆盖掉它并丢掉新设置，请先升级 Aihub 再上传"
+            ));
         }
     }
 
@@ -413,6 +461,12 @@ pub async fn download_async(cred: WebdavCredential) -> SyncResult {
             }
         },
     };
+
+    // 必须在 normalize 之前：normalize 会把 version 改成本版的值，
+    // 那之后就再也看不出这份配置是谁写的了。
+    if let Some(err) = reject_if_newer(&incoming) {
+        return SyncResult::err(err);
+    }
 
     // 本机专属字段一律用本地值覆盖：远端可能没剥离过（旧格式），也可能本来
     // 就不该带这些。然后再 normalize，把坏字段自愈掉。
@@ -569,5 +623,44 @@ mod tests {
         let raw = r#"reqwest_dav::Error { kind: "Decode", source: Server(ServerError { response_code: 409, exception: "Conflict", message: "Parent must be an existing collection" }) }"#;
         let msg = humanize(raw, "上传");
         assert!(msg.contains("目录状态异常"), "普通 409 仍应报目录异常，实际：{msg}");
+    }
+
+    #[test]
+    fn newer_remote_config_is_refused() {
+        let mut cfg = Config::default();
+        cfg.version = config::CONFIG_VERSION + 1;
+        let msg = reject_if_newer(&cfg).expect("更高版本必须拒绝");
+
+        assert!(msg.contains(&format!("v{}", cfg.version)), "要说清对方是哪版：{msg}");
+        assert!(
+            msg.contains(&format!("v{}", config::CONFIG_VERSION)),
+            "要说清本机是哪版：{msg}"
+        );
+        assert!(msg.contains("升级"), "要给出能执行的下一步：{msg}");
+    }
+
+    #[test]
+    fn same_or_older_remote_config_is_accepted() {
+        let mut cfg = Config::default();
+        cfg.version = config::CONFIG_VERSION;
+        assert!(reject_if_newer(&cfg).is_none(), "同版本是常态");
+
+        cfg.version = config::CONFIG_VERSION.saturating_sub(1);
+        assert!(reject_if_newer(&cfg).is_none(), "更老的配置本来就要能读进来");
+    }
+
+    /// 这道闸一挪到 `normalize()` 之后就完全失效：normalize 会把 version
+    /// 无条件改成本版的值，比对永远相等。这个用例锁的就是调用顺序。
+    #[test]
+    fn normalize_erases_the_evidence_so_the_check_has_to_run_first() {
+        let mut cfg = Config::default();
+        cfg.version = config::CONFIG_VERSION + 1;
+        assert!(reject_if_newer(&cfg).is_some(), "规整之前能认出来");
+
+        cfg.normalize();
+        assert!(
+            reject_if_newer(&cfg).is_none(),
+            "规整之后认不出了——所以下载链路里必须先查再 normalize"
+        );
     }
 }
