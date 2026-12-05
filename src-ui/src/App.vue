@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 根组件：外壳窗口的整体骨架。
-// 自上而下是 bar（标签栏 + 主机名 + 工具栏）、拖拽投放区、分隔条、stage、toast、设置面板、添加面板。
+// 自上而下是 bar（标签栏 + 主机名 + 工具栏）、拖拽投放区、分隔条、stage、toast、设置面板、添加网站对话框。
 import { computed, onMounted, onUnmounted, watch } from 'vue';
 import { useAppStore, useStatusStore } from '@/stores/app';
 import { useLayoutStore } from '@/stores/layout';
@@ -13,7 +13,7 @@ import Toolbar from '@/components/Toolbar.vue';
 import DropZones from '@/components/DropZones.vue';
 import SplitDividers from '@/components/SplitDividers.vue';
 import SettingsPanel from '@/components/SettingsPanel.vue';
-import AddPanel from '@/components/AddPanel.vue';
+import CustomAddDialog from '@/components/settings/CustomAddDialog.vue';
 
 const appStore = useAppStore();
 const statusStore = useStatusStore();
@@ -31,7 +31,7 @@ const stageMsg = computed(() => {
     return '点上方标签切换站点 · ' + acc + ' 全局唤出 · F5 刷新当前标签';
   })();
   if (!svc) {
-    return appStore.services.length > 0 ? guide : '还没有任何服务，点右上角 ⚙ 添加一个吧。';
+    return appStore.services.length > 0 ? guide : '还没有任何服务，点右上角的 ＋ 添加一个吧。';
   }
   const st = statusStore.statusOf(svc.id);
   if (st.error) {
@@ -75,10 +75,10 @@ function onKeydown(event: KeyboardEvent) {
     return;
   }
 
-  // Esc：先关添加面板，再关设置面板
+  // Esc：先关添加对话框，再关设置面板
   if (event.key === 'Escape') {
-    if (overlayStore.addPanelOpen) {
-      overlayStore.setAddPanel(false);
+    if (overlayStore.customAddOpen) {
+      overlayStore.setCustomAdd(false);
       return;
     }
     if (overlayStore.settingsOpen) {
@@ -156,8 +156,8 @@ onUnmounted(() => {
     <!-- 拖标签到页面区域时浮出来的投放区 -->
     <DropZones />
 
-    <!-- 添加 AI 面板 -->
-    <AddPanel />
+    <!-- 添加网站对话框（顶栏 ＋ 打开） -->
+    <CustomAddDialog v-if="overlayStore.customAddOpen" />
 
     <div id="stage">
       <img class="brand-mark" src="/build/icon.png" alt="" width="72" height="72" />

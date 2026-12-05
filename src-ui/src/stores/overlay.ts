@@ -13,9 +13,7 @@ export const useOverlayStore = defineStore('overlay', {
   state: () => ({
     /** 设置面板开着 */
     settingsOpen: false,
-    /** 添加 AI 面板开着 */
-    addPanelOpen: false,
-    /** 「添加自定义网站」对话框开着（挂在设置面板的站点页上） */
+    /** 「添加网站」对话框开着（顶栏 ＋ 打开，不依赖设置面板） */
     customAddOpen: false,
     /** 打开表单时预填的内容：内置站点的「复制为自定义站点」用它 */
     customDraft: null as { name: string; url: string } | null,
@@ -28,7 +26,7 @@ export const useOverlayStore = defineStore('overlay', {
   actions: {
     /** 按「任何一方要求让位」重新计算，只在结果变化时才发 IPC */
     syncViewYield() {
-      const want = this.settingsOpen || this.addPanelOpen || this.dragYielding;
+      const want = this.settingsOpen || this.customAddOpen || this.dragYielding;
       if (want === this.viewsYielded) return;
       this.viewsYielded = want;
       api.setOverlay(want);
@@ -45,16 +43,13 @@ export const useOverlayStore = defineStore('overlay', {
       this.syncViewYield();
     },
 
-    /** 打开/关闭添加面板 */
-    setAddPanel(open: boolean) {
-      this.addPanelOpen = open;
-      this.syncViewYield();
-    },
-
-    /** 从添加面板切到「自定义网站」：关弹窗、开设置、弹出表单 */
+    /**
+     * 打开「添加网站」：只弹表单，不顺手把设置面板也拉开。
+     *
+     * 对话框是 HTML 层，站点视图是原生层盖在外壳之上，所以这里必须
+     * 走一次让位，否则表单会被 webview 挡住。
+     */
     requestCustomAdd(draft: { name: string; url: string } | null = null) {
-      this.addPanelOpen = false;
-      this.settingsOpen = true;
       this.customDraft = draft;
       this.customAddOpen = true;
       this.syncViewYield();
@@ -63,6 +58,7 @@ export const useOverlayStore = defineStore('overlay', {
     setCustomAdd(open: boolean) {
       this.customAddOpen = open;
       if (!open) this.customDraft = null;
+      this.syncViewYield();
     },
 
     /** 拖拽开始/结束 */
