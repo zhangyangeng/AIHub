@@ -190,8 +190,6 @@ export interface AihubApi {
   setServiceHidden: (id: string, hidden: boolean) => Promise<{ ok: boolean; error?: string }>;
   reorderServices: (ids: string[]) => Promise<{ ok: boolean; error?: string }>;
   resetServiceOrder: () => Promise<{ ok: boolean; changed?: boolean; error?: string }>;
-  availableServices: () => Promise<{ id: string; name: string; icon?: string }[]>;
-  addBuiltin: (id: string) => Promise<{ ok: boolean; error?: string }>;
 
   // ---- 偏好 ----
   setHibernate: (input: HibernateConfig) => Promise<{ ok: boolean; error?: string; hibernate?: HibernateConfig }>;

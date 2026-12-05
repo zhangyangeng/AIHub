@@ -9,7 +9,6 @@ import { useOverlayStore } from '@/stores/overlay';
 import ServiceRow from '@/components/settings/ServiceRow.vue';
 import ServiceEditor from '@/components/settings/ServiceEditor.vue';
 import RemoveServiceDialog from '@/components/settings/RemoveServiceDialog.vue';
-import CustomAddDialog from '@/components/settings/CustomAddDialog.vue';
 
 const appStore = useAppStore();
 const overlayStore = useOverlayStore();
@@ -20,8 +19,9 @@ const menuId = ref<string | null>(null);
 const editing = ref<Service | null>(null);
 const removing = ref<Service | null>(null);
 
+/** 添加入口和顶栏 ＋ 走同一个对话框，两处看到的东西必须一致 */
 function openAdd() {
-  overlayStore.setAddPanel(true);
+  overlayStore.requestCustomAdd();
 }
 
 /** 内置站点回到清单顺序，自定义站点接在后面。别人的布局不会被它动，只有点了才对这份配置生效。 */
@@ -70,14 +70,14 @@ onUnmounted(() => {
       </div>
       <div class="st-page-actions">
         <button class="btn" type="button" @click="resetOrder">恢复默认顺序</button>
-        <button class="btn primary" type="button" @click="openAdd">添加服务</button>
+        <button class="btn primary" type="button" @click="openAdd">添加网站</button>
       </div>
     </div>
 
     <div class="st-list">
       <p v-if="services.length === 0" class="st-empty">
         还没有任何服务。<br />
-        点「添加服务」挑一个常用的，或者直接填个网址。
+        点「添加网站」填个网址就行。
       </p>
       <ServiceRow
         v-for="svc in services"
@@ -93,10 +93,7 @@ onUnmounted(() => {
       />
     </div>
 
-    <button class="st-addbox" type="button" @click="openAdd">
-      <span aria-hidden="true">＋</span>
-      从内置站点添加，或填写任意网址
-    </button>
+    <button class="st-addbox" type="button" @click="openAdd">添加网站</button>
 
     <ServiceEditor v-if="editing" :svc="editing" @close="editing = null" />
     <RemoveServiceDialog
@@ -105,6 +102,5 @@ onUnmounted(() => {
       @close="removing = null"
       @removed="onRemoved"
     />
-    <CustomAddDialog v-if="overlayStore.customAddOpen" />
   </div>
 </template>

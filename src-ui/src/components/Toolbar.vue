@@ -28,7 +28,7 @@ function goHome() {
 }
 
 function openAdd() {
-  overlayStore.setAddPanel(true);
+  overlayStore.requestCustomAdd();
 }
 
 function openSettings() {
@@ -52,7 +52,7 @@ function openSettings() {
         <polyline points="9 22 9 12 15 12 15 22" />
       </svg>
     </button>
-    <button class="icon-btn" id="btn-add" title="添加 AI 到标签栏" @click="openAdd">
+    <button class="icon-btn" id="btn-add" title="添加网站到标签栏" @click="openAdd">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
         <line x1="12" y1="3" x2="12" y2="21" />
         <line x1="3" y1="12" x2="21" y2="12" />

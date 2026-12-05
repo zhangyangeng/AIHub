@@ -90,8 +90,6 @@ export const api: AihubApi = {
   setServiceHidden: (id, hidden) => invoke('services_set_hidden', { id, hidden: Boolean(hidden) }),
   reorderServices: (ids) => invoke('services_reorder', { ids }),
   resetServiceOrder: () => invoke('services_reset_order'),
-  availableServices: () => invoke('services_available'),
-  addBuiltin: (id) => invoke('services_add_builtin', { id }),
 
   // ---- 偏好 ----
   // 设置类失败要能落到调用方的 toast 上，所以同样用 asResult 包一层
