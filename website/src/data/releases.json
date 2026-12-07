@@ -1,7 +1,63 @@
 {
   "repo": "zhangyangeng/AIHub",
-  "fetchedAt": "2026-11-26T16:44:37.080Z",
+  "fetchedAt": "2026-12-07T16:43:11.809Z",
   "releases": [
+    {
+      "version": "0.6.0",
+      "tag": "v0.6.0",
+      "date": "2026-12-07",
+      "url": "https://github.com/zhangyangeng/AIHub/releases/tag/v0.6.0",
+      "compare": "https://github.com/zhangyangeng/AIHub/compare/v0.5.5...v0.6.0",
+      "groups": [
+        {
+          "title": "新功能",
+          "items": [
+            "添加网站不再先开一个空面板",
+            "统一窗口顶栏与工具栏的视觉表现",
+            "内置站点补上千问，标签顺序可一键恢复默认",
+            "内置站点改由官方维护，用户只能显示或收起",
+            "支持通过 WebDAV 同步配置到多台设备",
+            "支持开机自启，登录后静默进后台"
+          ]
+        },
+        {
+          "title": "修复",
+          "items": [
+            "旧版客户端读新版配置会丢设置",
+            "拖标签排序会把收起的站点挤到末尾",
+            "唤出键被占用后不会自己回来",
+            "Windows 自启检查脚本数不出站点视图",
+            "自启后仍然把站点视图全建起来，静默启动不省内存",
+            "CI 在 Linux 上编译不过，开机自启缺了非 Windows/macOS 分支",
+            "唤出键设置页的提示恒显失败，常用预设栏也不显示"
+          ]
+        },
+        {
+          "title": "重构",
+          "items": [
+            "移除 Electron 实现，只保留 Tauri 一条线",
+            "图标生成不再依赖 Electron"
+          ]
+        }
+      ],
+      "assets": [
+        {
+          "name": "Aihub.app.tar.gz",
+          "bytes": 5464178,
+          "url": "https://github.com/zhangyangeng/AIHub/releases/download/v0.6.0/Aihub.app.tar.gz"
+        },
+        {
+          "name": "Aihub_0.6.0_aarch64.dmg",
+          "bytes": 6031927,
+          "url": "https://github.com/zhangyangeng/AIHub/releases/download/v0.6.0/Aihub_0.6.0_aarch64.dmg"
+        },
+        {
+          "name": "Aihub_0.6.0_x64-setup.exe",
+          "bytes": 4078706,
+          "url": "https://github.com/zhangyangeng/AIHub/releases/download/v0.6.0/Aihub_0.6.0_x64-setup.exe"
+        }
+      ]
+    },
     {
       "version": "0.5.5",
       "tag": "v0.5.5",
