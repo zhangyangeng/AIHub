@@ -75,22 +75,23 @@ const duo = ['deepseek', 'claude'].map((id) => siteById[id as 'deepseek']);
     <div class="row" data-rv>
       <div class="row-t">
         <span class="kick">内存</span>
-        <h3>闲置 30 分钟<br />进程挂起</h3>
-        <p>挂起时页面不销毁，恢复不用重新加载，也不用重新登录。用的是系统自带的 WebView2，不是再打包一份 Chromium。</p>
+        <h3>闲置 30 分钟<br />整个回收</h3>
+        <p>到点之后整个标签被关掉，它那一组进程一起退出，内存真还给系统。点回去重新加载一次，登录态还在本地，不用重新登录。用的是系统自带的 WebView2，不是再打包一份 Chromium。</p>
         <div class="meta">
           <span class="tag">Tauri 2</span>
           <span class="tag">系统 WebView2</span>
+          <span class="tag">不用重登</span>
         </div>
       </div>
       <div class="visual">
         <div class="panel">
           <div class="bars2">
-            <div class="brow"><span>8 个标签全开</span><div class="bar"><i style="width:100%"></i></div><b>1.6 GB</b></div>
-            <div class="brow"><span>闲置 30 分钟后</span><div class="bar"><i style="width:22%"></i></div><b>344 MB</b></div>
-            <div class="brow"><span>Aihub 自身</span><div class="bar"><i class="hot" style="width:3%"></i></div><b>52 MB</b></div>
+            <div class="brow"><span>4 格同屏</span><div class="bar"><i style="width:100%"></i></div><b>全在跑</b></div>
+            <div class="brow"><span>切走一个标签</span><div class="bar"><i style="width:73%"></i></div><b>整组退出</b></div>
+            <div class="brow"><span>只剩外壳</span><div class="bar"><i class="hot" style="width:10%"></i></div><b>一个进程组</b></div>
           </div>
         </div>
-        <div class="cap">Windows 11 · 8 个标签 · 均为官方网页端，未做任何页面裁剪。</div>
+        <div class="cap">Windows 11 实测 · 4 格同屏 · 均为官方网页端，未做任何页面裁剪。</div>
       </div>
     </div>
   </div>
