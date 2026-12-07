@@ -1,7 +1,7 @@
 # Aihub
 
-> Aihub 是一个 Windows 与 macOS 桌面客户端，把 DeepSeek、ChatGPT、Claude、Gemini、豆包、
-> Kimi、通义千问、Grok 等多家 AI 的网页端放进一个窗口，也可以自己填任意网址。
+> Aihub 是一个 Windows 与 macOS 桌面客户端，把 DeepSeek、豆包、智谱 GLM、Kimi、千问、
+> ChatGPT、Claude、Gemini 等多家 AI 的网页端放进一个窗口，也可以自己填任意网址。
 > 它加载的是各家官网本身，不自带模型，也不代理请求；用系统自带的 WebView2 / WKWebView，
 > 不是打包一份 Chromium。Linux 目前没有安装包，需要自己构建。
 

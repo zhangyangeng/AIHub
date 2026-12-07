@@ -6,7 +6,7 @@ export type SiteId =
   | 'doubao'
   | 'kimi'
   | 'qwen'
-  | 'grok';
+  | 'glm';
 
 export interface Message {
   role: 'user' | 'assistant' | 'tag';
@@ -27,15 +27,16 @@ export interface Site {
   icon: string;
 }
 
+/** 与客户端 builtin_services.toml 的站点、名称、网址保持一致 */
 export const sites: Site[] = [
   { id: 'deepseek', name: 'DeepSeek', host: 'chat.deepseek.com', color: '#4D6BFE', tag: 'DEEPSEEK', icon: '/assets/sites/deepseek.svg' },
+  { id: 'doubao', name: '豆包', host: 'www.doubao.com', color: '#2F7CF6', tag: '豆包', icon: '/assets/sites/doubao.svg' },
+  { id: 'glm', name: '智谱 GLM', host: 'chatglm.cn', color: '#3B5BFD', tag: 'GLM', icon: '/assets/sites/glm.svg' },
+  { id: 'kimi', name: 'Kimi', host: 'www.kimi.com', color: '#1F2329', tag: 'KIMI', icon: '/assets/sites/kimi.svg' },
+  { id: 'qwen', name: '千问', host: 'www.qianwen.com', color: '#6336E7', tag: 'QWEN', icon: '/assets/sites/qwen.svg' },
   { id: 'chatgpt', name: 'ChatGPT', host: 'chatgpt.com', color: '#10A37F', tag: 'CHATGPT', icon: '/assets/sites/chatgpt.svg' },
-  { id: 'claude', name: 'Claude', host: 'claude.ai', color: '#C96442', tag: 'CLAUDE', icon: '/assets/sites/claude.svg' },
+  { id: 'claude', name: 'Claude', host: 'claude.ai', color: '#D97757', tag: 'CLAUDE', icon: '/assets/sites/claude.svg' },
   { id: 'gemini', name: 'Gemini', host: 'gemini.google.com', color: '#4285F4', tag: 'GEMINI', icon: '/assets/sites/gemini.svg' },
-  { id: 'doubao', name: '豆包', host: 'doubao.com', color: '#1668FF', tag: '豆包', icon: '/assets/sites/doubao.svg' },
-  { id: 'kimi', name: 'Kimi', host: 'kimi.moonshot.cn', color: '#16181B', tag: 'KIMI', icon: '/assets/sites/kimi.svg' },
-  { id: 'qwen', name: '通义千问', host: 'tongyi.aliyun.com', color: '#615CED', tag: 'QWEN', icon: '/assets/sites/qwen.svg' },
-  { id: 'grok', name: 'Grok', host: 'grok.com', color: '#111111', tag: 'GROK', icon: '/assets/sites/grok.svg' },
 ];
 
 export const siteById = Object.fromEntries(sites.map((s) => [s.id, s])) as Record<SiteId, Site>;
@@ -72,7 +73,7 @@ export const heroPanes: Record<string, Pane> = {
     ],
   },
   doubao: {
-    host: 'doubao.com',
+    host: 'www.doubao.com',
     messages: [
       { role: 'user', html: '帮我把这段报错信息写得更像人话。' },
       { role: 'tag', html: '豆包' },
@@ -80,7 +81,7 @@ export const heroPanes: Record<string, Pane> = {
     ],
   },
   kimi: {
-    host: 'kimi.moonshot.cn',
+    host: 'www.kimi.com',
     messages: [
       { role: 'user', html: '这份 PDF 里的表格能直接抽成 CSV 吗？' },
       { role: 'tag', html: 'KIMI' },
@@ -104,8 +105,8 @@ export const heroFixedPane: Pane = {
 /** 满宽四格：正在同屏的四个站点 */
 export const fourUpIds: SiteId[] = ['deepseek', 'claude', 'doubao', 'kimi'];
 
-/** 满宽四格：后台进休眠的标签，用来表达「同时只渲染 4 格」 */
-export const fourBackdropIds: SiteId[] = ['chatgpt', 'gemini', 'qwen', 'grok'];
+/** 满宽四格：后台被回收的标签，用来表达「同时只渲染 4 格」 */
+export const fourBackdropIds: SiteId[] = ['chatgpt', 'gemini', 'qwen', 'glm'];
 
 export const fourUpPanes: Record<string, Pane> = {
   deepseek: {
@@ -127,7 +128,7 @@ export const fourUpPanes: Record<string, Pane> = {
     ],
   },
   doubao: {
-    host: 'doubao.com',
+    host: 'www.doubao.com',
     messages: [
       { role: 'user', html: '把这段话改得像给同事发消息。' },
       { role: 'assistant', html: '「这个接口我先不动了，等你那边字段定了我再接。现在改了下周还得再改一遍。」' },
@@ -136,7 +137,7 @@ export const fourUpPanes: Record<string, Pane> = {
     ],
   },
   kimi: {
-    host: 'kimi.moonshot.cn',
+    host: 'www.kimi.com',
     messages: [
       { role: 'user', html: '这份合同里违约责任在第几条？' },
       { role: 'assistant', html: '第七条第 2 款。逾期超过 30 日，按日万分之五计违约金，上限是合同总额的 20%。' },

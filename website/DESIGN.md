@@ -331,7 +331,7 @@ $ease-soft: cubic-bezier(.22,.8,.28,1);
 | CSS（单文件，两页共用） | 29.7 KB 未压缩 |
 | HTML 首页 | 29.5 KB，含内联脚本与三份平台文案 |
 | logo | 3.5 KB 图标（96px 方图，导航与页脚共用）+ 13.5 KB 完整字标（品牌留档，不进页面） |
-| 站点 logo | 8 个 SVG，共 < 20 KB |
+| 站点 logo | 8 个 SVG，共约 19 KB |
 | JS 请求数 | 0——三个脚本（`js` 标记、系统检测、交互）都内联进 HTML |
 | 系统检测脚本 | 926 字节，在 `<head>` 里同步执行，约 0.1ms |
 | web font 请求 | 0 |
@@ -430,5 +430,5 @@ Astro 7 要求 Node ≥ 22.23.4。`website/.nvmrc` 与 `pages.yml` 都锁在 `22
 
 - 版本号、日期、体积、文件名、更新日志全部来自 `src/data/releases.json`，它由 `scripts/fetch-releases.mjs` 在构建前从 GitHub Releases 生成。**不要在页面里手写版本号和体积**（见 3.5）。
 - `src/data/release.ts` 负责把资产文件名翻译成"这是什么"：`x64-setup.exe` 是安装版、`aarch64.dmg` 是 Apple Silicon 包、`app.tar.gz` 是自动更新包（不给人点）。缺哪个平台的包，`available` 就是 `false`。
-- 站点名与品牌色在 `src/data/sites.ts`；第三方品牌色（`#4D6BFE` / `#10A37F` / `#C96442` 等）**不要改**。
+- 站点名、网址与品牌色在 `src/data/sites.ts`，**必须与客户端 `src-tauri/src/builtin_services.toml` 一致**；第三方品牌色（`#4D6BFE` / `#10A37F` / `#D97757` 等）**不要改**。
 - 更新日志的分组（新功能 / 修复 / 性能 / 重构 / 样式）由 `.github/scripts/make-release-notes.mjs` 在发版时按提交类型写好；文档、测试、构建三组在抓取时被过滤，不上官网。
