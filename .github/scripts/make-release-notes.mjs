@@ -37,8 +37,8 @@ const SECTIONS = [
 const ORDER = ['新功能', '修复', '性能', '重构', '样式', '文档', '测试', '构建与发布', '其他'];
 const SECTION_OF = new Map(SECTIONS);
 
-/** 版本号提交本身不该出现在更新列表里 */
-const SKIP = /^chore\(release\)/;
+/** 不面向客户端用户的提交：版本号提交本身、官网自身改动、CI 调整 */
+const SKIP = /^chore\(release\)|^chore\(ci\)|\(website\)/;
 
 const [outFile, explicitBase] = process.argv.slice(2);
 if (!outFile) {
