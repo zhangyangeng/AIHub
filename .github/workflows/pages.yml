@@ -2,9 +2,12 @@ name: Website
 
 # 三种触发：
 #   website/ 有改动 —— 正常重建；
-#   发了一个 Release —— 站点要跟着换版本号、体积和更新日志，否则会停在旧版本上；
+#   桌面端打标签构建成功 —— 站点要跟着换版本号、体积和更新日志，否则会停在旧版本上；
 #   手动。
-# 桌面端的构建在 build-tauri.yml，两边互不触发。
+#
+# 这里不监听 release 事件：Release 由 build-tauri 用 GITHUB_TOKEN 创建，
+# 而 GITHUB_TOKEN 产生的动作（workflow_dispatch / repository_dispatch 除外）
+# 不会触发新的 workflow。监听它等于不监听，站点永远等不到那次重建。
 on:
   push:
     branches: [main]
@@ -15,8 +18,9 @@ on:
     paths:
       - 'website/**'
       - '.github/workflows/pages.yml'
-  release:
-    types: [published]
+  workflow_run:
+    workflows: ["Build (Tauri)"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +35,11 @@ concurrency:
 jobs:
   build:
     name: Build
+    # 打标签的构建成功才重建；main / PR 上的测试运行不以 v 开头，直接跳过
+    if: |
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -38,9 +47,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Release 事件检出的是标签，标签上的站点可能比 main 旧。
-          # 重建网站要的是最新的 main。
-          ref: ${{ github.event_name == 'release' && 'main' || github.ref }}
+          # 发版后重建要的是最新的 main，不是标签上那份可能更旧的站点代码
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref }}
 
       - uses: actions/setup-node@v4
         with:
@@ -66,7 +74,8 @@ jobs:
   deploy:
     name: Deploy
     needs: build
-    if: github.event_name == 'release' || (github.ref == 'refs/heads/main' && github.event_name != 'pull_request')
+    # PR 只验构建，不发页面；其余情况 build 过了就部署
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
