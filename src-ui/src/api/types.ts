@@ -146,6 +146,10 @@ export interface WebdavCloudInfo {
 /** 更新进度事件 */
 export interface UpdateProgress {
   phase: 'downloading' | 'closing';
+  /** 已下载字节数（downloading 阶段） */
+  downloaded?: number;
+  /** 总字节数，服务器没给 content-length 时为 null */
+  total?: number | null;
 }
 
 /** 启动自动检查发现的新版本（update:available 事件载荷） */

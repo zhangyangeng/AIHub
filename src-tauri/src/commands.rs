@@ -1018,11 +1018,56 @@ pub async fn update_install(app: AppHandle) -> CmdResult<()> {
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "当前已是最新版本".to_string())?;
 
-    let _ = app.emit("update:progress", serde_json::json!({ "phase": "downloading" }));
+    let _ = app.emit(
+        "update:progress",
+        serde_json::json!({ "phase": "downloading", "downloaded": 0 }),
+    );
+
+    // 每收到一块就广播一次会让 IPC 忙不过来，攒 100ms 再发一次。
+    // `total` 是服务器给的 content-length，可能缺，缺了前端就只显示已下载量。
+    let progress_app = app.clone();
+    let downloaded = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let total_size = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let counter = downloaded.clone();
+    let total_ref = total_size.clone();
+    let mut last_emit = std::time::Instant::now();
     let bytes = update
-        .download(|_chunk, _total| {}, || {})
+        .download(
+            move |chunk_len, total| {
+                let done =
+                    counter.fetch_add(chunk_len as u64, std::sync::atomic::Ordering::Relaxed)
+                        + chunk_len as u64;
+                if let Some(t) = total {
+                    total_ref.store(t, std::sync::atomic::Ordering::Relaxed);
+                }
+                if last_emit.elapsed().as_millis() < 100 {
+                    return;
+                }
+                last_emit = std::time::Instant::now();
+                let _ = progress_app.emit(
+                    "update:progress",
+                    serde_json::json!({
+                        "phase": "downloading",
+                        "downloaded": done,
+                        "total": total,
+                    }),
+                );
+            },
+            || {},
+        )
         .await
         .map_err(|e| format!("下载失败：{e}"))?;
+
+    // 节流会把最后一块吞掉，补一帧，进度条才能真的走到 100%。
+    let done = downloaded.load(std::sync::atomic::Ordering::Relaxed);
+    let total = match total_size.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => None,
+        t => Some(t),
+    };
+    let _ = app.emit(
+        "update:progress",
+        serde_json::json!({ "phase": "downloading", "downloaded": done, "total": total }),
+    );
 
     let _ = app.emit("update:progress", serde_json::json!({ "phase": "closing" }));
     close_everything(&app);

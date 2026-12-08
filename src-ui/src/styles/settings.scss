@@ -676,6 +676,36 @@
 .st-status.ok::before { background: var(--ok); }
 .st-status.warn { color: var(--warn-fg); }
 .st-status.warn::before { background: var(--warn-fg); }
+/* 状态行右侧的辅助数字（下载进度） */
+.st-status-note {
+  color: var(--fg-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 下载进度条 ---------- */
+.st-progress {
+  margin-top: 7px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.st-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width var(--dur-1) linear;
+}
+/* 服务器没给 content-length：用来回滑动表示还在下载，不给假百分比 */
+.st-progress i.indet {
+  width: 28%;
+  animation: st-progress-slide 1.1s ease-in-out infinite;
+}
+@keyframes st-progress-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(360%); }
+}
 
 /* ---------- 卡片（账号迁移） ---------- */
 .st-card {

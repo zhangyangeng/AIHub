@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // 关于页：版本、检查更新、仓库链接。
-import { onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useAppStore } from '@/stores/app';
 import { api } from '@/api';
+import type { UpdateProgress } from '@/api/types';
 import SettingRow from '@/components/settings/SettingRow.vue';
 
 const appStore = useAppStore();
@@ -14,6 +15,24 @@ const updateHint = ref('');
 const checking = ref(false);
 const hasUpdate = ref(false);
 const updating = ref(false);
+
+/** 下载阶段拿到的字节数；total 为 null 说明服务器没给 content-length */
+const downloaded = ref(0);
+const total = ref<number | null>(null);
+
+const percent = computed(() => {
+  const t = total.value;
+  if (!t || t <= 0) return null;
+  return Math.min(100, Math.round((downloaded.value / t) * 1000) / 10);
+});
+
+const showProgress = computed(() => updating.value && downloaded.value > 0);
+
+function fmtSize(bytes: number) {
+  if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+  if (bytes >= 1024) return (bytes / 1024).toFixed(0) + ' KB';
+  return bytes + ' B';
+}
 
 async function loadVersion() {
   try {
@@ -47,6 +66,8 @@ async function checkUpdate() {
 
 async function installUpdate() {
   updating.value = true;
+  downloaded.value = 0;
+  total.value = null;
   updateHint.value = '正在下载…';
   try {
     await api.installUpdate();
@@ -56,9 +77,13 @@ async function installUpdate() {
   }
 }
 
-function onProgress(p: { phase?: string } | null | undefined) {
+function onProgress(p: UpdateProgress | null | undefined) {
   if (!p) return;
-  if (p.phase === 'downloading') updateHint.value = '正在下载新版本…';
+  if (p.phase === 'downloading') {
+    if (typeof p.downloaded === 'number') downloaded.value = p.downloaded;
+    if (typeof p.total === 'number' && p.total > 0) total.value = p.total;
+    updateHint.value = '正在下载新版本…';
+  }
   if (p.phase === 'closing') updateHint.value = '正在关闭所有页面，准备安装…';
 }
 
@@ -89,7 +114,15 @@ onUnmounted(() => {
           下载并重启
         </button>
       </SettingRow>
-      <div v-if="updateHint" class="st-status" :class="hasUpdate ? 'ok' : ''">{{ updateHint }}</div>
+      <div v-if="updateHint" class="st-status" :class="hasUpdate ? 'ok' : ''">
+        <span>{{ updateHint }}</span>
+        <span v-if="showProgress" class="st-status-note">
+          <template v-if="percent !== null">{{ percent }}% · </template>{{ fmtSize(downloaded) }}<template v-if="total"> / {{ fmtSize(total) }}</template>
+        </span>
+      </div>
+      <div v-if="showProgress" class="st-progress">
+        <i :class="{ indet: percent === null }" :style="percent === null ? undefined : { width: percent + '%' }" />
+      </div>
     </div>
 
     <div class="st-group">
