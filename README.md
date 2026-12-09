@@ -136,6 +136,7 @@ v0.4.0 起有办法绕过去：旧版「导出登录信息」得到的文件，�
 | 服务列表 / 分屏布局 / 各标签上次的网址 / 主题 / 快捷键 / 休眠档位 | `%APPDATA%\Aihub\config.json` |
 | 各服务的 Cookie、localStorage 等登录态 | `%APPDATA%\Aihub\WebViews\<服务 id>\` |
 | WebDAV 服务器地址 / 账号 / 应用密码 | `%APPDATA%\Aihub\webdav.json`（只在本机，不随配置上传） |
+| 开发构建（`npm run tauri:dev`）的全部数据 | `%APPDATA%\Aihub-dev\`，与上面三行互不相干 |
 
 想彻底重置某个服务的登录态：⚙ → 对应服务 → 删除 → 「删除并清除登录数据」。
 （`%APPDATA%` 通常是 `C:\Users\<你>\AppData\Roaming`，设置面板底部会显示实际路径。）
@@ -201,6 +202,10 @@ npm run tauri:build    # 出安装包
 
 本地构建/验证请用上面的 `tauri:dev` / `tauri:build`，不要直接 `cargo build`——
 前端资源是编译期嵌进二进制的，裸 `cargo build` 产出的 exe 没有外壳界面。
+
+`npm run tauri:dev` 跑的是开发身份：单实例锁、配置目录、默认唤出键都与安装版分开，
+两个可以同时开着互不干扰。开发版首次启动从零开始——服务列表按内置清单重建、各站点
+需要重新登录一次，唤出键是 `Ctrl+Alt+Space`。身份划分见 `src-tauri/src/profile.rs`。
 
 代码只有一套：Rust 在 `src-tauri/`，外壳界面在 `src-ui/`。迁 Tauri 之前的 Electron 实现已经移除，
 不再维护第二份。

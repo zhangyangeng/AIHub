@@ -14,6 +14,7 @@ pub mod commands;
 pub mod config;
 pub mod layout;
 pub mod login;
+pub mod profile;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod services;
@@ -998,10 +999,12 @@ pub fn run() {
     if let Err(err) = config::save(&config) {
         eprintln!("[aihub] 启动时回写配置失败: {err}");
     }
-    // 配置说「开着」，系统里就该有一条指向当前 exe 的启动项。装到了新目录、
-    // 换过安装版、或者手动清过启动项，都会让两边对不上——每次启动校一次。
-    // 注意它只补缺失/过期的路径，不会解除用户在任务管理器里手动做的禁用。
-    autostart::reconcile(config.auto_start);
+    // 按配置校准系统启动项：只补缺失或过期的路径，不解除用户在任务管理器
+    // 里手动做的禁用。开发构建跳过——写入的是当前 exe 的绝对路径，会把
+    // 用户的开机自启改到 target/debug。
+    if !profile::is_dev() {
+        autostart::reconcile(config.auto_start);
+    }
     let always_on_top = config.always_on_top;
     // Windows 上置顶不由 tao 管（原因见 topmost.rs 的长注释）：
     // 窗口一律建在非置顶状态，建完立刻用 Win32 抬一次。
@@ -1016,6 +1019,8 @@ pub fn run() {
     // 而 config 在下面就被移进 AppState 了，先留一份字符串（见 titlebar::tint）。
     let start_theme_choice = config.theme.clone();
 
+    // 单实例锁名取自 identifier。开发构建靠 tauri.dev.conf.json 换成 ...aihub.dev
+    // 才不与安装版互斥；identifier 编译期改不了，只有 --config 能覆盖。
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             // 自启这一份不要唤窗口：能走到这里说明已经有一个实例在跑，

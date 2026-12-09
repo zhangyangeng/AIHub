@@ -51,8 +51,8 @@ npm run tauri:test
 ## 3. 真机自检
 
 三套，各自盯一类只有真窗口才暴露的问题。都要在 debug 构建下跑，
-并且**必须配 `AIHUB_CONFIG_DIR` 指向一个空目录**——`config_dir()` 写死了 `%APPDATA%/Aihub`，
-换 identifier 也不会变，不隔离就会读到并改动你真实的登录态。
+并且**必须配 `AIHUB_CONFIG_DIR` 指向一个空目录**：开发身份默认写 `%APPDATA%\Aihub-dev`，
+那里也是你自己的数据，而自检会导出登录态、还会改布局和标签顺序。
 
 ### 3.1 拖拽分屏 / 标签换顺序
 
@@ -86,9 +86,9 @@ AIHUB_CONFIG_DIR="$SCRATCH" \
 | ③ 写回 | `set_cookie` 会不会被 WebView2 拒，失败数必须是 0 |
 | ④ 复查 | **写回有没有真的落盘**。③ 只证明调用返回了 Ok —— 而临时视图写完就销毁，不再读一遍就分不清「写进去了」和「调用成功但随视图一起没了」 |
 
-> **两个环境变量必须同时给。** `TAURI_CONFIG` 换 identifier 只避开单实例锁；
-> `AIHUB_CONFIG_DIR` 才是真正换数据目录的那个。只换 identifier 的话，
-> 这条自检会把你真实的登录态明文导到磁盘上。
+> **两个环境变量建议都给。** `cargo run` 不带 `--config`，identifier 仍是安装版那个，
+> 会和装好的那份抢单实例锁。`AIHUB_CONFIG_DIR` 则把数据挪到空目录——开发身份默认写
+> `%APPDATA%\Aihub-dev`，那里也是你自己的数据。
 >
 > **而且必须在冷 profile 上验。** 热 profile 会掩盖真 bug：踩过一次——
 > 「建完视图立刻读 cookie」在热 profile 上碰巧能读到（磁盘上本来就有），冷 profile 上是 0 条。

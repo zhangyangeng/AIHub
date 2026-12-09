@@ -32,7 +32,7 @@
     "check:icons": "node tools/build-icons.js --check && node tools/make-icon.js --check",
     "lint": "node --check tools/build-icons.js && node --check tools/make-icon.js && node --check tools/check-ipc-contract.js && node --check tools/check-shell-assets.js && node --check tools/api-result-test.js && node --check tools/ui-module-smoke.js && node --check tools/login-crypto-crosscheck.js && node --check tools/login-migration-selftest.js && node --check tools/tauri-drag-selftest.js && node --check tools/cloudflare-guard-strand-test.js && node --check tools/export-cc-switch-logos.js && node --check tools/alias-hooks.mjs && node --check tools/bump-version.mjs && node --check tools/release.mjs",
     "tauri": "tauri",
-    "tauri:dev": "tauri dev",
+    "tauri:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
     "tauri:build": "tauri build",
     "tauri:test": "cd src-tauri && cargo test",
     "bump": "node tools/bump-version.mjs",

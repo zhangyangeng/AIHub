@@ -915,6 +915,14 @@ pub fn toggle_tab_bar(app: &AppHandle) {
 
 #[tauri::command]
 pub fn config_set_autostart(app: AppHandle, on: bool) -> serde_json::Value {
+    // 开发构建不改系统启动项，同 lib.rs 里跳过 reconcile。
+    if crate::profile::is_dev() {
+        return serde_json::json!({
+            "ok": false,
+            "autoStart": false,
+            "error": "开发构建不改系统启动项，请在安装版里设置开机自启"
+        });
+    }
     // 先动系统、再落配置。反过来的话系统拒绝写入（组策略、安全软件）时，
     // 配置里已经记着「开」，设置页显示也是开，用户只能靠重启机器才发现没生效。
     let applied = if on {

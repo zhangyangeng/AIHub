@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::layout::{normalize_weights, MAX_PANES};
+use crate::profile;
 use crate::services::{
     adopt_builtin_slots, default_services, split_drifted_builtins, sync_builtins, Service,
     SERVICES_VERSION,
@@ -93,7 +94,11 @@ pub struct HotkeyConfig {
 }
 
 fn default_accelerator() -> String {
-    HOTKEY_DEFAULT.to_string()
+    if profile::is_dev() {
+        profile::DEV_ACCELERATOR.to_string()
+    } else {
+        HOTKEY_DEFAULT.to_string()
+    }
 }
 
 fn default_action() -> String {
@@ -379,17 +384,10 @@ impl Config {
     }
 }
 
-/// 配置目录：沿用 Electron 版的 %APPDATA%/Aihub，好让老配置直接被继承。
+/// 配置目录：安装版 `%APPDATA%/Aihub`，开发构建 `%APPDATA%/Aihub-dev`。
 ///
-/// ⚠️ 这个名字是**写死的**，换 `identifier` 不会改变它。
-/// 所以 README 第 6 节那句「跑回路时换一个 identifier」只避开了单实例锁，
-/// **数据目录仍然是用户的真实 profile**。踩过一次，代价很实在：
-///
-/// - 自检的「导出登录态」导的是**真实账号**，明文落盘；
-/// - 还会和正在运行的那个 Aihub 抢同一个 WebView2 用户数据目录，
-///   表现为一堆 `failed to receive message from webview`，看起来像代码有 bug。
-///
-/// 要真隔离就用下面这个开关（只在 debug 构建里存在）。
+/// 目录名与 `identifier` 无关，换 identifier 只避开单实例锁，数据目录不变。
+/// `AIHUB_CONFIG_DIR` 可显式指定目录，仅 debug 构建生效，优先于身份判定。
 pub fn config_dir() -> PathBuf {
     #[cfg(debug_assertions)]
     if let Ok(dir) = std::env::var("AIHUB_CONFIG_DIR") {
@@ -397,7 +395,9 @@ pub fn config_dir() -> PathBuf {
             return PathBuf::from(dir);
         }
     }
-    dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("Aihub")
+    dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(profile::config_dir_name())
 }
 
 pub fn config_path() -> PathBuf {
@@ -872,7 +872,7 @@ mod tests {
         cfg.hotkey.action = "explode".into();
         cfg.normalize();
         assert_eq!(cfg.theme, "system");
-        assert_eq!(cfg.hotkey.accelerator, HOTKEY_DEFAULT);
+        assert_eq!(cfg.hotkey.accelerator, default_accelerator());
         assert_eq!(cfg.hotkey.action, "toggle");
     }
 
