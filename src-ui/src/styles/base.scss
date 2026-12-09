@@ -27,7 +27,6 @@ body {
   padding: 0 8px 0 4px;
   background: var(--bar-bg);
   border-bottom: 1px solid var(--bar-border);
-  -webkit-app-region: drag;
 }
 /* 标签栏收起：外壳这边也要把 #bar 撤掉，否则站点视图已经从 y=0 开始铺了，
    标签栏还在原位占着一条，会被站点页面盖住半截。
@@ -45,9 +44,10 @@ body.no-tabbar #bar { display: none; }
   display: none;
   pointer-events: none;
   z-index: 60;
+
+  body.no-tabbar & { top: 0; }
+  body.dragging-tab & { display: block; }
 }
-body.no-tabbar #dropzones { top: 0; }
-body.dragging-tab #dropzones { display: block; }
 
 .dz {
   position: absolute;
@@ -64,63 +64,67 @@ body.dragging-tab #dropzones { display: block; }
               background-color var(--dur-1) linear;
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   border: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent);
-}
-body.dragging-tab .dz { opacity: .5; transform: none; }
-body.dragging-tab .dz.hot {
-  opacity: 1;
-  background: color-mix(in srgb, var(--accent) 26%, transparent);
-  border-style: solid;
-  border-color: var(--accent);
-  /* 压上去时微微涨一点，"这格被选中了"的手感 */
-  transform: scale(1.012);
-}
-/* 空位（还没有服务的格子）用更淡的线，和"要换掉谁"区分开 */
-body.dragging-tab .dz.empty {
-  opacity: .35;
-  border-color: color-mix(in srgb, var(--fg-dim) 50%, transparent);
-  background: color-mix(in srgb, var(--fg-dim) 6%, transparent);
-}
-body.dragging-tab .dz.empty.hot {
-  opacity: 1;
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+
+  /* 投放区中间那行字：说明松手会发生什么 */
+  &::after {
+    content: attr(data-label);
+    position: absolute;
+    left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--fg-strong);
+    background: color-mix(in srgb, var(--accent) 88%, black);
+    padding: 5px 12px;
+    border-radius: 999px;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity $t-fast;
+  }
+  &.hot::after { opacity: 1; }
+
+  /* 每个投放区顶部标出这一栏现在是谁，拖的时候知道自己在替换什么 */
+  /* 格子中央标出「这格现在是谁」，拖的时候一眼看清会换掉什么 */
+  .dz-owner {
+    position: absolute;
+    left: 50%;
+    top: calc(50% - 26px);
+    transform: translate(-50%, -50%);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--fg-dim);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  &.hot .dz-owner { color: var(--fg-strong); }
 }
 
-/* 投放区中间那行字：说明松手会发生什么 */
-.dz::after {
-  content: attr(data-label);
-  position: absolute;
-  left: 50%; top: 50%;
-  transform: translate(-50%, -50%);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--fg-strong);
-  background: color-mix(in srgb, var(--accent) 88%, black);
-  padding: 5px 12px;
-  border-radius: 999px;
-  white-space: nowrap;
-  opacity: 0;
-  transition: opacity $t-fast;
+body.dragging-tab .dz {
+  opacity: .5;
+  transform: none;
+  &.hot {
+    opacity: 1;
+    background: color-mix(in srgb, var(--accent) 26%, transparent);
+    border-style: solid;
+    border-color: var(--accent);
+    /* 压上去时微微涨一点，"这格被选中了"的手感 */
+    transform: scale(1.012);
+  }
+  /* 空位（还没有服务的格子）用更淡的线，和"要换掉谁"区分开 */
+  &.empty {
+    opacity: .35;
+    border-color: color-mix(in srgb, var(--fg-dim) 50%, transparent);
+    background: color-mix(in srgb, var(--fg-dim) 6%, transparent);
+    &.hot {
+      opacity: 1;
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 22%, transparent);
+    }
+  }
 }
-.dz.hot::after { opacity: 1; }
 
 /* 拖拽期间站点视图已经被主进程整体移走了（见 startTabDrag），
    底下露出的是外壳自己的背景，不需要再盖遮罩压暗。 */
-
-/* 每个投放区顶部标出这一栏现在是谁，拖的时候知道自己在替换什么 */
-/* 格子中央标出「这格现在是谁」，拖的时候一眼看清会换掉什么 */
-.dz .dz-owner {
-  position: absolute;
-  left: 50%;
-  top: calc(50% - 26px);
-  transform: translate(-50%, -50%);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--fg-dim);
-  white-space: nowrap;
-  pointer-events: none;
-}
-.dz.hot .dz-owner { color: var(--fg-strong); }
 
 /* ======================= 添加 AI 面板 ======================= */
 #addpanel {
@@ -129,8 +133,18 @@ body.dragging-tab .dz.empty.hot {
   z-index: 90;
   display: grid;
   place-items: center;
+
+  &[hidden] { display: none; }
 }
-#addpanel[hidden] { display: none; }
+#addpanel.open .ap-backdrop { opacity: 1; }
+#addpanel.open .ap-card { opacity: 1; transform: none; }
+#addpanel.closing .ap-backdrop,
+#addpanel.closing .ap-card {
+  /* 退出比进入快，手感更跟手 */
+  transition-duration: var(--dur-exit);
+  opacity: 0;
+}
+#addpanel.closing .ap-card { transform: translateY(-6px) scale(.985); }
 
 .ap-backdrop {
   position: absolute;
@@ -140,7 +154,6 @@ body.dragging-tab .dz.empty.hot {
   opacity: 0;
   transition: opacity $t-base;
 }
-#addpanel.open .ap-backdrop { opacity: 1; }
 
 .ap-card {
   position: relative;
@@ -157,42 +170,37 @@ body.dragging-tab .dz.empty.hot {
   transform: translateY(-8px) scale(.98);
   transition: opacity $t-slow,
               transform $t-slow;
-}
-#addpanel.open .ap-card { opacity: 1; transform: none; }
-#addpanel.closing .ap-backdrop,
-#addpanel.closing .ap-card {
-  /* 退出比进入快，手感更跟手 */
-  transition-duration: var(--dur-exit);
-  opacity: 0;
-}
-#addpanel.closing .ap-card { transform: translateY(-6px) scale(.985); }
 
-.ap-card header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--bar-border);
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--bar-border);
+
+    h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      margin-right: auto;
+    }
+  }
+  footer {
+    padding: 12px 16px;
+    border-top: 1px solid var(--bar-border);
+    display: flex;
+    justify-content: flex-end;
+  }
 }
-.ap-card header h2 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  margin-right: auto;
-}
+
 .ap-body { padding: 14px 16px; overflow: auto; }
-.ap-card footer {
-  padding: 12px 16px;
-  border-top: 1px solid var(--bar-border);
-  display: flex;
-  justify-content: flex-end;
-}
 
 .ap-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 10px;
 }
+
 .ap-item {
   display: flex;
   align-items: center;
@@ -210,11 +218,13 @@ body.dragging-tab .dz.empty.hot {
   transition: border-color $t-fast,
               transform $t-fast,
               background-color $t-fast;
+
+  &:hover { border-color: var(--accent); background: var(--panel-bg); }
+  &:active { transform: scale(.97); }
+  img { width: 22px; height: 22px; flex: 0 0 auto; border-radius: 5px; }
+  span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
-.ap-item:hover { border-color: var(--accent); background: var(--panel-bg); }
-.ap-item:active { transform: scale(.97); }
-.ap-item img { width: 22px; height: 22px; flex: 0 0 auto; border-radius: 5px; }
-.ap-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .ap-empty { color: var(--fg-dim); font-size: 13px; line-height: 1.7; margin: 8px 0 0; }
 
 
@@ -227,72 +237,84 @@ body.dragging-tab .dz.empty.hot {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
-  -webkit-app-region: no-drag;
+
+  &::-webkit-scrollbar { display: none; }
 }
-#tabs::-webkit-scrollbar { display: none; }
 
 /* 紧凑模式：整条标签栏统一退化成「只显示图标」。
    触发条件是每个标签分不到 72px（图标 16 + 间隙 + 约 4 个字的量），由 TabBar.vue 判断。
    为什么必须整条统一、而不是让每个标签自己缩：
    文字区一旦落到 1~18px 这个区间，省略号放不下，浏览器只会切出半个字形（像「彐」「卜」），
    看着像渲染坏了。所以要么给足文字宽度，要么干脆不显示文字。 */
-#tabs.compact .tab {
-  /* 32px 只放一个图标，且图标钉在左侧 8px 内边距上（不用居中）：
-     悬停展开时长出来的 24px 全在右边，图标一动不动，视觉上只有 ✕ 冒出来。
-     用 flex-basis 而不是 auto，是为了让标签不被压缩——放不下就横向滚，别把图标挤掉。 */
-  flex: 0 0 auto;
-  width: 32px;
-  min-width: 32px;
-  padding: 0 8px;
-  justify-content: flex-start;
-  transition: width $t-base, color $t-base, background-color $t-base;
-}
-#tabs.compact .tab .name { display: none; }
-/* 紧凑模式的 ✕：默认藏在标签右边界之外（标签只有 32px 宽，放不下它），
-   鼠标进入后标签向右展开 24px，✕ 连同左侧一条分隔线一起露出来。
-   为什么不沿用「✕ 叠在图标上、hover 时顶掉图标」：32px 里两个目标重叠，
-   想切标签的人就会点到关闭，而图标又是紧凑模式里唯一能辨认站点的东西，不该被顶掉。
-   展开后图标区 32px、✕ 区 24px，中间有分隔线，两个目标物理分离，闭眼点也不会错。
-   展开要改 width，会有一次重排——但只发生在鼠标停住的那一个标签上，
-   比「✕ 浮在标签外压住邻居」那种更容易接受：浮层那种点到的可能是邻居的关闭。 */
-#tabs.compact .tab .close {
-  top: 5px;
-  right: 5px;
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-}
-#tabs.compact .tab .close svg { width: 10px; height: 10px; }
-/* 悬停才展开：图标 32px + ✕ 区 24px。
-   只剩一个标签时没有可关的，data-closable 为 0，展开这一步也省掉，免得白撑一块。 */
-@media (hover: hover) and (pointer: fine) {
-  #tabs.compact .tab[data-closable="1"]:hover { width: 56px; }
-  /* 展开后 ✕ 直接带一块底，而不是靠一条 1px 分隔线：
-     底色比标签的悬浮色亮一档，一眼就是个独立按钮，深色浅色都分得清；
-     分隔线在深色底上只有 8/255 的亮度差，等于没画。 */
-  #tabs.compact .tab[data-closable="1"]:hover .close {
-    opacity: 1;
-    background: var(--badge-bg);
-    color: var(--badge-fg);
+#tabs.compact {
+  .tab {
+    /* 32px 只放一个图标，且图标钉在左侧 8px 内边距上（不用居中）：
+       悬停展开时长出来的 24px 全在右边，图标一动不动，视觉上只有 ✕ 冒出来。
+       用 flex-basis 而不是 auto，是为了让标签不被压缩——放不下就横向滚，别把图标挤掉。 */
+    flex: 0 0 auto;
+    width: 32px;
+    min-width: 32px;
+    padding: 0 8px;
+    justify-content: flex-start;
+    transition: width $t-base, color $t-base, background-color $t-base;
+
+    .name { display: none; }
+
+    /* 紧凑模式的 ✕：默认藏在标签右边界之外（标签只有 32px 宽，放不下它），
+       鼠标进入后标签向右展开 24px，✕ 连同左侧一条分隔线一起露出来。
+       为什么不沿用「✕ 叠在图标上、hover 时顶掉图标」：32px 里两个目标重叠，
+       想切标签的人就会点到关闭，而图标又是紧凑模式里唯一能辨认站点的东西，不该被顶掉。
+       展开后图标区 32px、✕ 区 24px，中间有分隔线，两个目标物理分离，闭眼点也不会错。
+       展开要改 width，会有一次重排——但只发生在鼠标停住的那一个标签上，
+       比「✕ 浮在标签外压住邻居」那种更容易接受：浮层那种点到的可能是邻居的关闭。 */
+    .close {
+      top: 5px;
+      right: 5px;
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+
+      svg { width: 10px; height: 10px; }
+    }
+
+    /* 加载圈在 32px 的窄标签里塞不进一行，改成压在图标右下角的小徽标 */
+    .spin {
+      position: absolute;
+      right: 4px;
+      bottom: 4px;
+      width: 7px;
+      height: 7px;
+      border-width: 1.5px;
+    }
   }
-}
-/* 没有 hover 能力的设备（触屏）没法靠展开露出 ✕，那就一直展开，别让人关不掉页面 */
-@media not all and (hover: hover) {
-  #tabs.compact .tab[data-closable="1"] { width: 56px; }
-  #tabs.compact .tab[data-closable="1"] .close {
-    opacity: 1;
-    background: var(--badge-bg);
-    color: var(--badge-fg);
+
+  @media (hover: hover) and (pointer: fine) {
+    .tab[data-closable="1"]:hover {
+      /* 悬停才展开：图标 32px + ✕ 区 24px。
+         只剩一个标签时没有可关的，data-closable 为 0，展开这一步也省掉，免得白撑一块。 */
+      width: 56px;
+      /* 展开后 ✕ 直接带一块底，而不是靠一条 1px 分隔线：
+         底色比标签的悬浮色亮一档，一眼就是个独立按钮，深色浅色都分得清；
+         分隔线在深色底上只有 8/255 的亮度差，等于没画。 */
+      .close {
+        opacity: 1;
+        background: var(--badge-bg);
+        color: var(--badge-fg);
+      }
+    }
   }
-}
-/* 加载圈在 32px 的窄标签里塞不进一行，改成压在图标右下角的小徽标 */
-#tabs.compact .tab .spin {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 7px;
-  height: 7px;
-  border-width: 1.5px;
+  @media not all and (hover: hover) {
+    .tab[data-closable="1"] {
+      /* 没有 hover 能力的设备（触屏）没法靠展开露出 ✕，那就一直展开，别让人关不掉页面 */
+      width: 56px;
+
+      .close {
+        opacity: 1;
+        background: var(--badge-bg);
+        color: var(--badge-fg);
+      }
+    }
+  }
 }
 /* 主机名在窄窗口里本来就只能露出半截（chat.deepsee…），信息价值不如多放两个站点图标，
    紧凑模式直接让位。窗口一拉宽就自动回来。 */
@@ -326,54 +348,126 @@ body.dragging-tab .dz.empty.hot {
   cursor: pointer;
   /* 标签栏点得频繁，所以只做「近乎察觉不到」的颜色过渡 + 按压反馈，不做位移 */
   transition: color $t-base, background-color $t-base;
+
+  &:active { transform: scale(.97); transition: transform $t-fast; }
+
+  /* 悬浮：只给一点点底色，表示可点 */
+  @media (hover: hover) and (pointer: fine) {
+    &:hover { background: var(--hover); color: var(--fg); }
+    &:hover .close { opacity: .75; pointer-events: auto; }
+    .close:hover { opacity: 1; background: var(--badge-bg); }
+  }
+
+  /* 选中：底色比悬浮深一档（--active 对 --hover），并提亮加粗。
+     两者若一样重，鼠标划过其他标签时就分不清当前在哪一栏。 */
+  &.active {
+    background: var(--active);
+    color: var(--fg-strong);
+    font-weight: 600;
+
+    .name { letter-spacing: .1px; }
+  }
+
+  /* 关闭按钮：平时不可见，鼠标进标签才浮现。
+     用绝对定位贴右边、不参与 flex 布局，这样 ✕ 显不显示都不影响标签宽度，不会跳。
+     它占的位置由 .tab 的右内边距 20px 固定预留（见上面 padding 的说明），
+     文字在进入这块槽位之前就被省略号截断，所以不会出现「✕ 压在字上」。 */
+  .close {
+    position: absolute;
+    right: 2px;
+    top: 7px;
+    display: grid;
+    place-items: center;
+    width: 16px; height: 16px;
+    border: none;
+    border-radius: 4px;
+    /* 跟随标签底色（悬浮/选中会变），这样 ✕ 压在名字末尾时看不出色块接缝 */
+    background: inherit;
+    color: inherit;
+    font: inherit;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity $t-base, background-color $t-fast;
+
+    svg { width: 9px; height: 9px; }
+  }
+
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+    background: var(--dot, var(--accent));
+    transition: opacity $t-fast;
+  }
+
+  /* 内置 logo 不再垫白底（垫了会有个白方块，很难看）。
+     「纯黑 / currentColor」的 logo 在深色主题下加载 icons/dark 那套变体，
+     「纯白 / 浅灰」的在浅色主题下加载 icons/light 那套，见 tools/build-icons.js。 */
+  img.fav {
+    width: 16px; height: 16px;
+    border-radius: 3px;
+    flex: 0 0 auto;
+    object-fit: contain;
+    transition: opacity $t-fast;
+  }
+
+  .name {
+    /* 全标签里只有它会收缩：图标 / 加载圈都是 0 0 auto，绝不被压扁。
+       min-width: 0 是省略号能生效的前提（默认 auto 会让它撑住内容宽度）。 */
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .spin {
+    width: 12px; height: 12px;
+    flex: 0 0 auto;
+    border: 2px solid var(--badge-bg);
+    border-top-color: var(--dot, var(--accent));
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+  }
+
+  /* 拖动中的标签：半透明跟手，落点用一条竖线提示 */
+  &.dragging { opacity: .4; }
+
+  &[data-error="1"] .dot { background: var(--danger) !important; }
+  /* 已休眠：整个标签淡一点就够了，名字和 logo 都照常显示（只动 opacity，不触发重排） */
+  &[data-hibernated="1"] { opacity: .62; }
+
+  &.drop-before::before,
+  &.drop-after::after {
+    content: '';
+    position: absolute;
+    top: 4px; bottom: 4px;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--accent);
+  }
+  &.drop-before::before { left: -3px; }
+  &.drop-after::after { right: -3px; }
+
+  /* 分屏栏里的标签：用淡底和普通标签区分。
+     选择器权重与 .tab.active 相同且排在其后，选中态必须在下面重新声明，
+     否则底色会被 --stripe 覆盖。 */
+  &.pane {
+    color: var(--fg);
+    background: var(--stripe);
+
+    &.active { background: var(--active); color: var(--fg-strong); }
+  }
 }
-.tab:active { transform: scale(.97); transition: transform $t-fast; }
-/* 悬浮：只给一点点底色，表示可点 */
-@media (hover: hover) and (pointer: fine) {
-  .tab:hover { background: var(--hover); color: var(--fg); }
-}
-/* 选中：底色比悬浮深一档（--active 对 --hover），并提亮加粗。
-   两者若一样重，鼠标划过其他标签时就分不清当前在哪一栏。 */
-.tab.active {
-  background: var(--active);
-  color: var(--fg-strong);
-  font-weight: 600;
-}
-.tab.active .name { letter-spacing: .1px; }
-/* 关闭按钮：平时不可见，鼠标进标签才浮现。
-   用绝对定位贴右边、不参与 flex 布局，这样 ✕ 显不显示都不影响标签宽度，不会跳。
-   它占的位置由 .tab 的右内边距 20px 固定预留（见上面 padding 的说明），
-   文字在进入这块槽位之前就被省略号截断，所以不会出现「✕ 压在字上」。 */
-.tab .close {
-  position: absolute;
-  right: 2px;
-  top: 7px;
-  display: grid;
-  place-items: center;
-  width: 16px; height: 16px;
-  border: none;
-  border-radius: 4px;
-  /* 跟随标签底色（悬浮/选中会变），这样 ✕ 压在名字末尾时看不出色块接缝 */
-  background: inherit;
-  color: inherit;
-  font: inherit;
-  line-height: 1;
-  cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity $t-base, background-color $t-fast;
-}
-.tab .close svg { width: 9px; height: 9px; }
-@media (hover: hover) and (pointer: fine) {
-  .tab:hover .close { opacity: .75; pointer-events: auto; }
-  .tab .close:hover { opacity: 1; background: var(--badge-bg); }
-}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
 /* 触屏 / 没有 hover 的设备上一直显示，否则根本收不起来 */
 @media not all and (hover: hover) {
   .tab .close { opacity: .75; pointer-events: auto; }
 }
-/* 拖动中的标签：半透明跟手，落点用一条竖线提示 */
-.tab.dragging { opacity: .4; }
 
 /* 拖拽时跟手的小标签。自己用鼠标事件接管拖拽之后没有系统拖影了，补一个：
    不然手感是「按着没反应」，看不出自己正拖着谁。 */
@@ -394,60 +488,6 @@ body.dragging-tab .dz.empty.hot {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tab.drop-before::before,
-.tab.drop-after::after {
-  content: '';
-  position: absolute;
-  top: 4px; bottom: 4px;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--accent);
-}
-.tab.drop-before::before { left: -3px; }
-.tab.drop-after::after { right: -3px; }
-/* 分屏栏里的标签：用淡底和普通标签区分。
-   选择器权重与 .tab.active 相同且排在其后，选中态必须在下面重新声明，
-   否则底色会被 --stripe 覆盖。 */
-.tab.pane { color: var(--fg); background: var(--stripe); }
-.tab.pane.active { background: var(--active); color: var(--fg-strong); }
-.tab .dot {
-  width: 8px; height: 8px;
-  border-radius: 50%;
-  flex: 0 0 auto;
-  background: var(--dot, var(--accent));
-  transition: opacity $t-fast;
-}
-.tab img.fav {
-  width: 16px; height: 16px;
-  border-radius: 3px;
-  flex: 0 0 auto;
-  object-fit: contain;
-  transition: opacity $t-fast;
-}
-/* 内置 logo 不再垫白底（垫了会有个白方块，很难看）。
-   「纯黑 / currentColor」的 logo 在深色主题下加载 icons/dark 那套变体，
-   「纯白 / 浅灰」的在浅色主题下加载 icons/light 那套，见 tools/build-icons.js。 */
-.tab .name {
-  /* 全标签里只有它会收缩：图标 / 加载圈都是 0 0 auto，绝不被压扁。
-     min-width: 0 是省略号能生效的前提（默认 auto 会让它撑住内容宽度）。 */
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tab .spin {
-  width: 12px; height: 12px;
-  flex: 0 0 auto;
-  border: 2px solid var(--badge-bg);
-  border-top-color: var(--dot, var(--accent));
-  border-radius: 50%;
-  animation: spin .7s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
-.tab[data-error="1"] .dot { background: var(--danger) !important; }
-/* 已休眠：整个标签淡一点就够了，名字和 logo 都照常显示（只动 opacity，不触发重排） */
-.tab[data-hibernated="1"] { opacity: .62; }
 
 .spacer { flex: 1 1 auto; min-width: 12px; height: 100%; }
 
@@ -460,11 +500,12 @@ body.dragging-tab .dz.empty.hot {
   color: var(--fg-dim);
   font-size: 12px;
   padding-right: 4px;
-  -webkit-app-region: no-drag;
 }
 
-#tools { display: flex; align-items: center; gap: 4px; -webkit-app-region: no-drag; }
+#tools { display: flex; align-items: center; gap: 4px; }
+
 .icon-btn {
+  position: relative;
   display: grid;
   place-items: center;
   width: 30px; height: 30px;
@@ -474,36 +515,39 @@ body.dragging-tab .dz.empty.hot {
   color: var(--fg-dim);
   cursor: pointer;
   transition: background-color $t-base, color $t-base;
-}
-.icon-btn:active { transform: scale(.94); transition: transform $t-fast; }
-@media (hover: hover) and (pointer: fine) {
-  .icon-btn:hover { background: var(--hover); color: var(--fg); }
-}
-.icon-btn.on { background: var(--active); color: var(--fg-strong); }
-.icon-btn svg { width: 16px; height: 16px; }
-/* 描边统一到这里，不要让每个 svg 自己写 stroke-width 属性。
-   16px 显示 / 24 viewBox × 1.5 = 正好 1 物理像素：四个图标的每根线都落在
-   整像素上，锐度才一致。原来写 2（=1.33px）每个图标的抗锯齿落点都不同，
-   看着一个发灰一个发实，这也是「这组图标不像一套」的一半原因。
-   属性选择器优先级低于任何作者规则，所以这里能盖掉 svg 上的 stroke-width="2"。
 
-   四个图标一律吃这条，包括加号。加号的字形已经从 5..19 放大到 3..21
-   （12px，和房子同宽），尺寸追平之后不该再额外加粗：1.33px 的线落在整数
-   坐标上会被摊成两列半透明像素，实测最暗亮度 130，而另外三个是 113。 */
-.icon-btn svg * { stroke-width: 1.5; }
-.icon-btn { position: relative; }
-.icon-btn .badge {
-  position: absolute;
-  top: -1px; right: -1px;
-  min-width: 13px;
-  height: 13px;
-  padding: 0 3px;
-  border-radius: 7px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 9px;
-  line-height: 13px;
-  text-align: center;
+  &:active { transform: scale(.94); transition: transform $t-fast; }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover { background: var(--hover); color: var(--fg); }
+  }
+  &.on { background: var(--active); color: var(--fg-strong); }
+
+  svg { width: 16px; height: 16px; }
+  /* 描边统一到这里，不要让每个 svg 自己写 stroke-width 属性。
+     16px 显示 / 24 viewBox × 1.5 = 正好 1 物理像素：四个图标的每根线都落在
+     整像素上，锐度才一致。原来写 2（=1.33px）每个图标的抗锯齿落点都不同，
+     看着一个发灰一个发实，这也是「这组图标不像一套」的一半原因。
+     属性选择器优先级低于任何作者规则，所以这里能盖掉 svg 上的 stroke-width="2"。
+
+     四个图标一律吃这条，包括加号。加号的字形已经从 5..19 放大到 3..21
+     （12px，和房子同宽），尺寸追平之后不该再额外加粗：1.33px 的线落在整数
+     坐标上会被摊成两列半透明像素，实测最暗亮度 130，而另外三个是 113。 */
+  svg * { stroke-width: 1.5; }
+
+  .badge {
+    position: absolute;
+    top: -1px; right: -1px;
+    min-width: 13px;
+    height: 13px;
+    padding: 0 3px;
+    border-radius: 7px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 9px;
+    line-height: 13px;
+    text-align: center;
+  }
 }
 
 /* ---------- 分屏：分隔条层 ---------- */
@@ -516,8 +560,10 @@ body.dragging-tab .dz.empty.hot {
   bottom: 0;
   pointer-events: none;
   z-index: 5;
+
+  &[hidden] { display: none; }
 }
-#split-layer[hidden] { display: none; }
+
 .divider {
   position: absolute;
   top: 0; bottom: 0;
@@ -525,23 +571,25 @@ body.dragging-tab .dz.empty.hot {
   cursor: col-resize;
   touch-action: none;
   background: transparent;
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 0; bottom: 0;
+    left: 50%;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--divider);
+    /* 变粗用 scaleX（合成层），不做 width 动画 */
+    transition: background-color $t-base, transform $t-fast;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover::after { background: var(--divider-hover); transform: scaleX(1.5); }
+  }
+  &.dragging::after { background: var(--accent); transform: scaleX(2); }
 }
-.divider::after {
-  content: "";
-  position: absolute;
-  top: 0; bottom: 0;
-  left: 50%;
-  width: 2px;
-  margin-left: -1px;
-  border-radius: 1px;
-  background: var(--divider);
-  /* 变粗用 scaleX（合成层），不做 width 动画 */
-  transition: background-color $t-base, transform $t-fast;
-}
-@media (hover: hover) and (pointer: fine) {
-  .divider:hover::after { background: var(--divider-hover); transform: scaleX(1.5); }
-}
-.divider.dragging::after { background: var(--accent); transform: scaleX(2); }
+
 body.resizing, body.resizing * { cursor: col-resize !important; }
 
 /* ---------- 视图背后的占位层 ---------- */
@@ -555,22 +603,23 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
   color: var(--fg-dim);
   text-align: center;
   padding: 24px;
+
+  h1 { margin: 0; font-size: 20px; font-weight: 600; color: var(--fg); letter-spacing: .3px; }
+  .brand-mark { margin-bottom: 2px; }
+  p { margin: 0; font-size: 13px; max-width: 560px; line-height: 1.7; }
+  code {
+    font-family: Consolas, "Courier New", monospace;
+    background: var(--code-bg);
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: var(--code-fg);
+  }
 }
-#stage h1 { margin: 0; font-size: 20px; font-weight: 600; color: var(--fg); letter-spacing: .3px; }
 /* 品牌图形：图形本身是透明底的蓝色标记，深浅色主题下都不用换图 */
 .brand-mark { display: block; user-select: none; -webkit-user-drag: none; }
-#stage .brand-mark { margin-bottom: 2px; }
 .panel header .brand-mark.sm { flex: 0 0 auto; }
-#stage p { margin: 0; font-size: 13px; max-width: 560px; line-height: 1.7; }
-#stage code {
-  font-family: Consolas, "Courier New", monospace;
-  background: var(--code-bg);
-  padding: 1px 5px;
-  border-radius: 4px;
-  color: var(--code-fg);
-}
 
-/* 设置面板的全部样式在 styles/settings.css：
+/* 设置面板的全部样式在 styles/settings.scss：
    它是唯一一个「左栏导航 + 多页内容」的界面，和外壳其余部分没有共用规则。 */
 
 input[type="text"], input[type="url"] {
@@ -590,6 +639,7 @@ input[type="text"]:focus, input[type="url"]:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
+
 button.btn {
   height: 32px;
   padding: 0 14px;
@@ -605,16 +655,23 @@ button.btn {
     border-color $t-base,
     color $t-base,
     transform $t-fast;
+
+  &:hover { background: var(--chip-hover); }
+  /* 按下去给一点回弹，手感更「实」 */
+  &:active { transform: scale(.965); }
+  &.primary {
+    background: var(--accent); border-color: var(--accent); color: var(--on-accent);
+
+    &:hover { background: var(--accent-hover); }
+  }
+  &.danger {
+    color: var(--danger-fg); border-color: var(--danger-border); background: var(--danger-bg);
+
+    &:hover { background: var(--danger-hover); }
+  }
+  &.ghost { background: transparent; }
+  &:disabled { opacity: .45; cursor: default; transform: none; }
 }
-button.btn:hover { background: var(--chip-hover); }
-/* 按下去给一点回弹，手感更「实」 */
-button.btn:active { transform: scale(.965); }
-button.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-button.btn.primary:hover { background: var(--accent-hover); }
-button.btn.danger { color: var(--danger-fg); border-color: var(--danger-border); background: var(--danger-bg); }
-button.btn.danger:hover { background: var(--danger-hover); }
-button.btn.ghost { background: transparent; }
-button.btn:disabled { opacity: .45; cursor: default; transform: none; }
 
 /* ---------- 分屏菜单 ----------
    菜单本身是 Windows 原生菜单（主进程 Menu.popup），浮在所有服务页面之上，
@@ -652,24 +709,26 @@ button.btn:disabled { opacity: .45; cursor: default; transform: none; }
     opacity $t-exit,
     transform $t-exit;
   z-index: 30;
-}
-/* 显示态上的 transition 是「进入」用的：慢一点的、带一点落位感 */
-#toast.show {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-  transition:
-    opacity $t-base,
-    transform $t-drawer;
-}
-#toast.err { border-color: var(--danger-border); color: var(--danger-fg); }
-/* 带按钮的那种（比如「新版本已下载 / 立即重启」）：不会自动消失，要用户处理掉 */
-#toast {
+  /* 带按钮的那种（比如「新版本已下载 / 立即重启」）：不会自动消失，要用户处理掉 */
   display: flex;
   align-items: center;
   gap: 12px;
   /* 万一消息真的长到放不下，就让按钮整个掉到下一行，别把文字挤成一条窄柱 */
   flex-wrap: wrap;
+
+  /* 显示态上的 transition 是「进入」用的：慢一点的、带一点落位感 */
+  &.show {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition:
+      opacity $t-base,
+      transform $t-drawer;
+  }
+  &.err { border-color: var(--danger-border); color: var(--danger-fg); }
+  /* 常驻那条要能点，普通 toast 仍然不吃鼠标事件（免得挡住底下的东西） */
+  &.sticky { pointer-events: auto; }
 }
+
 /* pretty 会让浏览器尽量避免「最后一行只剩一个字」这种孤字收尾；
    旧版 WebView 不认识就直接忽略，没有副作用。 */
 #toast-text {
@@ -679,6 +738,7 @@ button.btn:disabled { opacity: .45; cursor: default; transform: none; }
   min-width: 6em;
   text-wrap: pretty;
 }
+
 #toast-action {
   flex: none;
   /* 换行到第二行时靠右对齐；单行时容器是 shrink-to-fit，没有多余空间，等于不起作用 */
@@ -693,10 +753,9 @@ button.btn:disabled { opacity: .45; cursor: default; transform: none; }
   font-size: 12px;
   cursor: pointer;
   transition: background-color $t-base;
+
+  &:hover { background: var(--accent-hover); }
 }
-#toast-action:hover { background: var(--accent-hover); }
-/* 常驻那条要能点，普通 toast 仍然不吃鼠标事件（免得挡住底下的东西） */
-#toast.sticky { pointer-events: auto; }
 
 /* ---------- 动效总则 ----------
    1. 只动 transform / opacity（GPU 合成，不触发布局）；width/height/top/left/box-shadow 一律不做动画。
