@@ -727,34 +727,98 @@ button.btn {
   &.err { border-color: var(--danger-border); color: var(--danger-fg); }
   /* 常驻那条要能点，普通 toast 仍然不吃鼠标事件（免得挡住底下的东西） */
   &.sticky { pointer-events: auto; }
-}
 
-/* pretty 会让浏览器尽量避免「最后一行只剩一个字」这种孤字收尾；
-   旧版 WebView 不认识就直接忽略，没有副作用。 */
-#toast-text {
-  flex: 1 1 auto;
-  /* 6em 是给文字留的下限：真遇到很长的消息，宁可让按钮整个换到第二行，
-     也不要把文字压成一行一个字。 */
-  min-width: 6em;
-  text-wrap: pretty;
-}
+  /* ---------- 内容 ---------- */
+  #toast-text {
+    flex: 1 1 auto;
+    /* 6em 是给文字留的下限：真遇到很长的消息，宁可让按钮整个换到第二行，
+       也不要把文字压成一行一个字。
+       pretty 让浏览器尽量避免「最后一行只剩一个字」这种孤字收尾；
+       旧版 WebView 不认识就直接忽略，没有副作用。 */
+    min-width: 6em;
+    text-wrap: pretty;
+  }
+  #toast-action {
+    flex: none;
+    /* 换行到第二行时靠右对齐；单行时容器是 shrink-to-fit，没有多余空间，等于不起作用 */
+    margin-left: auto;
+    height: 26px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background-color $t-base;
 
-#toast-action {
-  flex: none;
-  /* 换行到第二行时靠右对齐；单行时容器是 shrink-to-fit，没有多余空间，等于不起作用 */
-  margin-left: auto;
-  height: 26px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 7px;
-  background: var(--accent);
-  color: #fff;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background-color $t-base;
+    &:hover { background: var(--accent-hover); }
+  }
+  /* 收起键：只画在压在标签栏上的常驻提示里（不然不点按钮它就永远挡着标签栏） */
+  #toast-close {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--fg-dim);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color $t-fast, color $t-fast;
 
-  &:hover { background: var(--accent-hover); }
+    &:hover { background: var(--chip-bg); color: var(--fg); }
+  }
+
+  /* ---------- 停靠在标签栏里的形态 ----------
+     站点视图是原生窗口、盖在外壳之上，窗口下半部分的外壳元素一律看不见，
+     底部那条提示在有站点时就是隐形的。有站点时外壳唯一露在外面的只有顶部标签栏，
+     所以提示改停在这里：整条覆盖、内容居中（窄窗口下也放得开，不会像角标那样被挤掉）。
+     代价是这几秒里标签点不了——它本来就是几秒。
+     设置面板打开时站点视图让开、panes 变空，提示自动回到下面的底部形态。 */
+  &.dock-top {
+    top: 0;
+    bottom: auto;
+    left: 0;
+    right: 0;
+    /* 铺满靠 left/right 撑开，不能再走 fit-content + margin:auto 那套居中 */
+    width: auto;
+    max-width: none;
+    height: var(--bar);
+    margin: 0;
+    padding: 0 14px;
+    border: 0;
+    border-bottom: 1px solid var(--bar-border);
+    border-radius: 0;
+    background: var(--bar-bg);
+    box-shadow: none;
+    justify-content: center;
+    transform: translateY(-100%);
+
+    &.show { transform: translateY(0); }
+
+    /* 正文按内容宽度收：flex:1 会把它撑满，按钮就被顶到最右边，也就没有居中了 */
+    #toast-text {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    #toast-action { margin-left: 0; }
+
+    /* 常驻提示（带按钮那种）不整条吃事件：整条都接的话，标签栏会被一直挡住点不到，
+       只让按钮和关闭键接就够了。普通提示本来就是 pointer-events: none，照旧穿透。 */
+    &.sticky {
+      pointer-events: none;
+
+      #toast-action,
+      #toast-close { pointer-events: auto; }
+    }
+  }
 }
 
 /* ---------- 动效总则 ----------

@@ -19,7 +19,20 @@ const appStore = useAppStore();
 const statusStore = useStatusStore();
 const layoutStore = useLayoutStore();
 const overlayStore = useOverlayStore();
-const { visible, isError, sticky, message, actionLabel, dismiss, toastAction } = useToast();
+const { visible, isError, sticky, message, actionLabel, dismiss, hide, toastAction } = useToast();
+
+/**
+ * 提示停在哪。
+ *
+ * 站点视图是原生窗口，盖在外壳之上——窗口下半部分的外壳元素一律看不见。
+ * 有站点时，底部那条提示实际上等于隐形；而顶部标签栏是外壳唯一露在外面的地方，
+ * 所以这时改成整条覆盖标签栏。
+ *
+ * 判据用 panes 而不是自己猜：设置面板打开、添加对话框弹出、拖拽分屏时，
+ * Rust 端会把站点视图让开并把 panes 广播成空数组，提示自然回到原来的底部位置，
+ * 设置面板里那几十处调用一处都不用改。
+ */
+const toastDockTop = computed(() => layoutStore.panes.length > 0);
 
 /** 中央提示文字（无服务/加载失败/加载中） */
 const stageMsg = computed(() => {
@@ -171,12 +184,25 @@ onUnmounted(() => {
     <!-- 设置面板 -->
     <SettingsPanel />
 
-    <!-- Toast -->
-    <div id="toast" role="status" aria-live="polite" :class="{ show: visible, err: isError, sticky }">
+    <!-- Toast：有站点时压在标签栏上（底部被站点视图盖着），否则贴底 -->
+    <div
+      id="toast"
+      role="status"
+      aria-live="polite"
+      :class="{ show: visible, err: isError, sticky, 'dock-top': toastDockTop }"
+    >
       <span id="toast-text">{{ message }}</span>
       <button v-if="actionLabel" id="toast-action" type="button" @click="dismiss">
         {{ actionLabel }}
       </button>
+      <!-- 压在标签栏上的常驻提示得留个退出口：否则不点按钮它就永远挡着标签栏 -->
+      <button
+        v-if="sticky && toastDockTop"
+        id="toast-close"
+        type="button"
+        aria-label="收起提示"
+        @click="hide"
+      >×</button>
     </div>
   </div>
 </template>

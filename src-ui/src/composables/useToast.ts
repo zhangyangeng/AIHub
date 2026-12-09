@@ -62,6 +62,14 @@ function dismiss() {
   }
 }
 
+/** 收起当前这条，但**不**触发按钮的点击行为（右上角关掉那种） */
+function hide() {
+  clearTimer();
+  visible.value = false;
+  sticky.value = false;
+  actionHandler.value = null;
+}
+
 export function useToast() {
   return {
     visible,
@@ -72,5 +80,6 @@ export function useToast() {
     toast,
     toastAction,
     dismiss,
+    hide,
   };
 }
