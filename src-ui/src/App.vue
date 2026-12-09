@@ -19,7 +19,7 @@ const appStore = useAppStore();
 const statusStore = useStatusStore();
 const layoutStore = useLayoutStore();
 const overlayStore = useOverlayStore();
-const { visible, isError, sticky, message, actionLabel, dismiss, hide, toastAction } = useToast();
+const { visible, isError, sticky, message, actionLabel, dismiss, hide, toast, toastAction } = useToast();
 
 /**
  * 提示停在哪。
@@ -133,8 +133,13 @@ onMounted(async () => {
     toastAction(
       `发现新版本${v}，可立即更新`,
       '立即更新',
-      () => {
-        api.installUpdate();
+      async () => {
+        // 下载成功会直接重启，走不到下一行；失败得让人看见，否则就是点了没反应
+        try {
+          await api.installUpdate();
+        } catch (err) {
+          toast(String(err), true);
+        }
       },
     );
   });

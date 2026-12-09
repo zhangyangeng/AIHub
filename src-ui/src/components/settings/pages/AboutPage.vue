@@ -72,7 +72,8 @@ async function installUpdate() {
   try {
     await api.installUpdate();
   } catch (err) {
-    updateHint.value = '更新失败：' + err;
+    // 后端给的已经是「连不上更新服务器，检查网络或代理」这种自带语境的一句，别再叠前缀
+    updateHint.value = err instanceof Error ? err.message : String(err);
     updating.value = false;
   }
 }

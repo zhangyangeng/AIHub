@@ -3,6 +3,7 @@
 // 依赖 tauri.conf.json 里的 withGlobalTauri: true，通过全局 window.__TAURI__ 调用。
 
 import type { AihubApi } from './types';
+import { humanizeError } from './errors';
 
 type TauriCore = {
   invoke: (cmd: string, args?: Record<string, unknown>) => Promise<any>;
@@ -14,8 +15,23 @@ type TauriEvent = {
 
 const T = window.__TAURI__ as unknown as { core?: TauriCore; event?: TauriEvent } | undefined;
 
-const invoke = T?.core?.invoke ?? (() => Promise.reject(new Error('window.__TAURI__ 不存在')));
+const invokeRaw = T?.core?.invoke ?? (() => Promise.reject(new Error('window.__TAURI__ 不存在')));
 const listen = T?.event?.listen ?? (() => Promise.resolve(() => {}));
+
+/**
+ * 所有命令的唯一入口。
+ *
+ * Rust 返回 Err(String) 时这里拿到的是原文，直接抛出去等于把英文报错甩给界面，
+ * 所以先归类成人话再抛。调用方的 catch / reject 语义一点没变，只是拿到的东西变好读了。
+ * 原文只留控制台——出问题要反馈时还能捞到。
+ */
+function invoke(cmd: string, args?: Record<string, unknown>): Promise<any> {
+  return invokeRaw(cmd, args || {}).catch((err) => {
+    const raw = String((err && err.message) || err || '调用失败');
+    console.error(`[aihub] ${cmd} 失败：`, raw);
+    throw humanizeError(raw);
+  });
+}
 
 /**
  * 把 Tauri 的异步事件订阅包装成「同步返回退订函数」。
@@ -37,7 +53,8 @@ function on<T>(channel: string, handler: (payload: T) => void): () => void {
 
 /** send 语义：不关心返回值，失败只记日志，绝不让 UI 卡住 */
 function send(cmd: string, args?: Record<string, unknown>): void {
-  invoke(cmd, args || {}).catch((err) => console.error(`[aihub] ${cmd} 失败:`, err));
+  // 日志已经在 invoke 里打过了（那里还带着命令名），这里只负责吞掉 rejection
+  invoke(cmd, args).catch(() => {});
 }
 
 /**

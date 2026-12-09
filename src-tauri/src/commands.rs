@@ -981,6 +981,33 @@ pub struct UpdateInfo {
     pub error: Option<String>,
 }
 
+/// 把 updater 的报错翻成人话。
+///
+/// 这个 crate 的错误要么是英文固定句，要么 `#[error(transparent)]` 直接透传
+/// reqwest / io 的原始文本——原样弹给用户等于没有提示。这里按变体认，
+/// 比在前端猜字符串准。认不出的也不把英文放到界面上。
+fn humanize_update_error(err: &tauri_plugin_updater::Error) -> String {
+    use tauri_plugin_updater::Error as E;
+    match err {
+        E::EmptyEndpoints => "更新地址没有配置".to_string(),
+        E::ReleaseNotFound => "更新服务器返回的内容不对，稍后重试".to_string(),
+        E::Serialization(_) => "更新信息解析失败，稍后重试".to_string(),
+        E::InsecureTransportProtocol => "更新地址必须用 https".to_string(),
+        E::Reqwest(e) if e.is_timeout() => "连接更新服务器超时，检查网络或代理".to_string(),
+        E::Reqwest(e) if e.is_connect() => "连不上更新服务器，检查网络或代理".to_string(),
+        E::Reqwest(_) => "访问更新服务器时出错，检查网络或代理".to_string(),
+        E::Network(_) => "下载更新失败，检查网络或代理".to_string(),
+        E::Minisign(_) | E::SignatureUtf8(_) | E::Base64(_) => {
+            "安装包校验没通过，请重新下载".to_string()
+        }
+        E::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            "没有权限写入安装目录，可能被杀毒软件或组策略拦下".to_string()
+        }
+        E::Io(_) => "读写安装文件失败".to_string(),
+        _ => "更新失败，稍后重试".to_string(),
+    }
+}
+
 #[tauri::command]
 pub async fn update_check(app: AppHandle) -> UpdateInfo {
     let current = app.package_info().version.to_string();
@@ -997,12 +1024,12 @@ pub async fn update_check(app: AppHandle) -> UpdateInfo {
             Ok(None) => UpdateInfo { available: false, current, version: None, notes: None, error: None },
             Err(err) => UpdateInfo {
                 available: false, current, version: None, notes: None,
-                error: Some(err.to_string()),
+                error: Some(humanize_update_error(&err)),
             },
         },
         Err(err) => UpdateInfo {
             available: false, current, version: None, notes: None,
-            error: Some(err.to_string()),
+            error: Some(humanize_update_error(&err)),
         },
     }
 }
@@ -1019,11 +1046,11 @@ pub async fn update_check(app: AppHandle) -> UpdateInfo {
 pub async fn update_install(app: AppHandle) -> CmdResult<()> {
     use tauri_plugin_updater::UpdaterExt;
 
-    let updater = app.updater().map_err(|e| e.to_string())?;
+    let updater = app.updater().map_err(|e| humanize_update_error(&e))?;
     let update = updater
         .check()
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| humanize_update_error(&e))?
         .ok_or_else(|| "当前已是最新版本".to_string())?;
 
     let _ = app.emit(
@@ -1064,7 +1091,7 @@ pub async fn update_install(app: AppHandle) -> CmdResult<()> {
             || {},
         )
         .await
-        .map_err(|e| format!("下载失败：{e}"))?;
+        .map_err(|e| humanize_update_error(&e))?;
 
     // 节流会把最后一块吞掉，补一帧，进度条才能真的走到 100%。
     let done = downloaded.load(std::sync::atomic::Ordering::Relaxed);
@@ -1080,7 +1107,7 @@ pub async fn update_install(app: AppHandle) -> CmdResult<()> {
     let _ = app.emit("update:progress", serde_json::json!({ "phase": "closing" }));
     close_everything(&app);
 
-    update.install(bytes).map_err(|e| format!("安装失败：{e}"))?;
+    update.install(bytes).map_err(|e| humanize_update_error(&e))?;
     app.restart();
 }
 

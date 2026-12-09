@@ -18,7 +18,11 @@ function clearTimer() {
   }
 }
 
-/** 普通提示，2.6 秒后自动消失 */
+/** 普通提示这个时长够看完；出错的句子往往更长，得多给一会儿 */
+const PLAIN_MS = 2600;
+const ERROR_MS = 4000;
+
+/** 普通提示，到点自动消失 */
 function toast(text: string, error = false) {
   clearTimer();
   message.value = text;
@@ -27,7 +31,7 @@ function toast(text: string, error = false) {
   sticky.value = false;
   isError.value = error;
   visible.value = true;
-  toastTimer = setTimeout(() => (visible.value = false), 2600);
+  toastTimer = setTimeout(() => (visible.value = false), error ? ERROR_MS : PLAIN_MS);
 }
 
 /**
