@@ -14,6 +14,10 @@
 
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { register } = require('node:module');
+
+// 入口和它引到的模块都在用 `@/` 别名，解析规则和冒烟检查共用一份
+register(pathToFileURL(path.join(__dirname, 'alias-hooks.mjs')).href);
 
 // 随便一个 Rust 侧真会返回的 Err —— 比如导出时磁盘写不进去
 const ERR = '写入文件失败：拒绝访问 (os error 5)';

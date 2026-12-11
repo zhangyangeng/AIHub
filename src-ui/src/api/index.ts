@@ -3,7 +3,7 @@
 // 依赖 tauri.conf.json 里的 withGlobalTauri: true，通过全局 window.__TAURI__ 调用。
 
 import type { AihubApi } from './types';
-import { humanizeError } from './errors';
+import { humanizeError } from '@/api/errors';
 
 type TauriCore = {
   invoke: (cmd: string, args?: Record<string, unknown>) => Promise<any>;
