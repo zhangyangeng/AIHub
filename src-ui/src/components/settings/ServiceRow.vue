@@ -110,9 +110,11 @@ function remove() {
 
 async function toggleHidden() {
   emit('menu', null);
-  const res = await api.setServiceHidden(props.svc.id, !props.svc.hidden);
+  // 目标状态先记下来：invoke 期间 Rust 端会把新状态推回来，await 之后 props.svc.hidden 已经是新值了
+  const hide = !props.svc.hidden;
+  const res = await api.setServiceHidden(props.svc.id, hide);
   if (!res || !res.ok) return toast((res && res.error) || '操作失败', true);
-  toast(props.svc.hidden ? '已放回「' + props.svc.name + '」' : '已收起「' + props.svc.name + '」');
+  toast((hide ? '已收起「' : '已放回「') + props.svc.name + '」');
 }
 
 function openDevtools() {
