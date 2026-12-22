@@ -5,7 +5,7 @@
   "identifier": "io.github.wrysmile.aihub",
   "build": {
     "beforeDevCommand": "npm --prefix src-ui run dev",
-    "devUrl": "http://localhost:1420",
+    "devUrl": "http://localhost:5188",
     "beforeBuildCommand": "npm --prefix src-ui run build",
     "frontendDist": "../src-ui/dist"
   },
