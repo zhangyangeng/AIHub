@@ -10,6 +10,7 @@ import { IS_MAC } from '@/utils/env';
 import SettingRow from '@/components/settings/SettingRow.vue';
 import SwitchBox from '@/components/settings/SwitchBox.vue';
 import SegBox from '@/components/settings/SegBox.vue';
+import { recentSendsEnabled, setRecentSendsEnabled } from '@/utils/recentSends';
 
 const appStore = useAppStore();
 const { toast } = useToast();
@@ -99,6 +100,16 @@ async function setHotkey(patch: Partial<HotkeyConfig>) {
         <p><b>右键点标签</b>加入或移出分屏。</p>
         <p>拖动<b>栏间分隔条</b>调宽度，<b>双击</b>均分；最多四栏。</p>
       </div>
+      <SettingRow
+        title="保留最近发送"
+        desc="分屏发送过的消息仅保存在本机，最多 20 条；关闭后不再记录并清空已有记录。"
+      >
+        <SwitchBox
+          :model-value="recentSendsEnabled"
+          label="保留最近发送"
+          @update:model-value="setRecentSendsEnabled"
+        />
+      </SettingRow>
     </div>
 
     <div class="st-group">

@@ -77,9 +77,19 @@ export interface AppState {
   update?: UpdateInfo;
 }
 
+/** 单个分屏栏位的像素矩形（坐标相对内容区左上角） */
+export interface PaneRect {
+  id: string;
+  index: number;
+  x: number;
+  width: number;
+  y: number;
+  height: number;
+}
+
 /** 分屏布局几何（layout:changed 事件推送） */
 export interface LayoutGeometry {
-  panes: string[];
+  panes: PaneRect[];
   dividers: { index: number; x: number; width: number; hitX?: number; hitWidth?: number }[];
   gap: number;
   minPaneWidth: number;
@@ -158,6 +168,28 @@ export interface UpdateAvailable {
   notes?: string;
 }
 
+/** 单个站点的广播可发送性探测结果 */
+export interface ProbeResult {
+  id: string;
+  /** 这个站点的视图现在是否活着。false = 标签没打开过（视图懒建） */
+  open: boolean;
+  /** 页面里有没有可用来发消息的输入框 */
+  sendable: boolean;
+  /** 失败时的一句可读原因，成功时为空 */
+  reason: string;
+}
+
+/** 单个站点的广播发送结果 */
+export interface BroadcastResult {
+  id: string;
+  /** 这一步注入是否真的成功 */
+  ok: boolean;
+  /** 停在哪一步：fill 填内容 / send 点发送 / done 走完 / open 标签没开 */
+  stage: string;
+  /** 失败时的可读原因，成功时为空 */
+  reason: string;
+}
+
 /**
  * 前端可用的全部后端接口。
  */
@@ -205,6 +237,7 @@ export interface AihubApi {
   summonWindow: () => void;
   hideWindow: () => void;
   setOverlay: (open: boolean) => void;
+  setBottomInset: (inset: number) => void;
   openExternal: (url: string) => void;
   quit: () => void;
 
@@ -235,6 +268,10 @@ export interface AihubApi {
   getVersion: () => Promise<string>;
   onUpdateProgress: (handler: (progress: UpdateProgress) => void) => () => void;
   onUpdateAvailable: (handler: (info: UpdateAvailable) => void) => () => void;
+
+  // ---- 广播消息 ----
+  probeBroadcast: (ids: string[]) => Promise<ProbeResult[]>;
+  broadcastMessage: (ids: string[], message: string) => Promise<BroadcastResult[]>;
 }
 
 /** 全局类型声明：window.api 和 window.AIHUB_ICONS */

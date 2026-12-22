@@ -16,7 +16,14 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const rs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'commands.rs'), 'utf8');
+const srcDir = path.join(root, 'src-tauri', 'src');
+// 命令不一定都在 commands.rs 里：功能独立的模块（如 broadcast_msg.rs）自己声明
+// #[tauri::command]，再在 commands.rs 的 handler 里挂上。所以整目录扫，别漏。
+const rs = fs
+  .readdirSync(srcDir)
+  .filter((f) => f.endsWith('.rs'))
+  .map((f) => fs.readFileSync(path.join(srcDir, f), 'utf8'))
+  .join('\n');
 const js = fs.readFileSync(path.join(root, 'src-ui', 'src', 'api', 'index.ts'), 'utf8');
 
 // --- Rust 侧：命令名 -> 参数名集合 ---

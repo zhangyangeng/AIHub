@@ -119,6 +119,10 @@ export const api: AihubApi = {
   summonWindow: () => send('window_summon'),
   hideWindow: () => send('window_hide'),
   setOverlay: (open) => send('ui_overlay', { open: Boolean(open) }),
+  setBottomInset: (inset) => {
+    const v = Math.max(0, Math.round(inset || 0));
+    return send('set_bottom_inset', { inset: v });
+  },
   openExternal: (url) => send('app_open_external', { url }),
   quit: () => send('app_quit'),
 
@@ -150,6 +154,10 @@ export const api: AihubApi = {
   removePane: (index) => invoke('layout_remove_pane', { index }),
   getVersion: () => invoke('app_version'),
   onUpdateProgress: (handler) => on('update:progress', handler),
+
+  // ---- 广播消息 ----
+  probeBroadcast: (ids) => invoke('probe_broadcast', { ids }),
+  broadcastMessage: (ids, message) => invoke('broadcast_message', { ids, message }),
 };
 
 /**

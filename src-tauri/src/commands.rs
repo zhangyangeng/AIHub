@@ -968,6 +968,26 @@ pub fn ui_overlay(app: AppHandle, open: bool) {
     crate::request_shortcut_sync(&app);
 }
 
+/// 底部输入条展开/收起时，告诉 Rust 端它占了多高，站点视图好往上收。
+/// inset 变化会触发一次重排；值没变就直接返回，不反复重排。
+#[tauri::command]
+pub fn set_bottom_inset(app: AppHandle, inset: i32) {
+    let changed = {
+        let state = app.state::<AppState>();
+        let mut mgr = state.views.lock().expect("views 锁中毒");
+        let inset = inset.max(0);
+        if mgr.bottom_inset == inset {
+            false
+        } else {
+            mgr.bottom_inset = inset;
+            true
+        }
+    };
+    if changed {
+        request_layout(&app);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 功能 3：更新
 // ---------------------------------------------------------------------------
@@ -1350,10 +1370,12 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         window_set_always_on_top, window_set_tab_bar,
         config_set_devtools,
         config_set_autostart,
-        window_summon, window_hide, ui_overlay,
+        window_summon, window_hide, ui_overlay, set_bottom_inset,
         update_check, update_install,
         login_export, login_import,
         webdav_get_credential, webdav_save_credential, webdav_test, webdav_upload, webdav_cloud_info, webdav_download,
+        crate::broadcast_msg::probe_broadcast,
+        crate::broadcast_msg::broadcast_message,
     ]
 }
 

@@ -45,6 +45,9 @@ pub struct ViewManager {
     hibernated: HashSet<String>,
     /// 设置面板打开时，所有站点视图让位给外壳。
     pub overlay_open: bool,
+    /// 底部输入条占的高度。分屏时外壳底部会浮出一个广播输入条，站点视图得
+    /// 往上收一段，否则会被盖住。0 表示没有底部条（收起或未分屏）。
+    pub bottom_inset: i32,
     pub last_geometry: Option<Geometry>,
 }
 
@@ -125,7 +128,7 @@ impl ViewManager {
 }
 
 /// 站点 webview 的起始地址：优先用上次停留的页面，否则回到站点首页。
-fn start_url(config: &Config, id: &str) -> String {
+pub(crate) fn start_url(config: &Config, id: &str) -> String {
     config
         .last_urls
         .get(id)
@@ -363,7 +366,10 @@ pub fn plan_layout(
     }
 
     let top = config.content_top();
-    let body_height = (height - top).max(0) as f64;
+    // 底部输入条只在分屏时出现，占的高度从内容区里扣掉；overlay 打开时视图整体
+    // 让位、本就不显示，不用再扣。bottom_inset 由前端在条展开/收起时同步过来。
+    let inset = if mgr.overlay_open { 0 } else { mgr.bottom_inset.max(0) };
+    let body_height = (height - top - inset).max(0) as f64;
 
     let visible: Vec<String> = if mgr.overlay_open {
         Vec::new()

@@ -1,0 +1,239 @@
+/* 底部广播输入条：分屏时常驻在外壳最下面，输入框一直显示，不再收起/展开。
+   输入行固定 44px；打开历史条时底栏向上长出一条（约 40px，横向滚动），
+   高度由 BottomBar.vue 算好写到 inline style，站点视图按同一高度往上收。 */
+
+@use './mixins' as *;
+
+#bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 44px;
+  background: var(--panel-bg);
+  border-top: 1px solid var(--bb-border);
+  /* 顶边内侧再加一条高光：深色下把底栏和网页内容分开，浅色下 --rim 透明不生效 */
+  box-shadow: inset 0 1px 0 var(--rim);
+  transition: height $t-base;
+
+  .bb-inner {
+    flex: 0 0 auto;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+  }
+
+  /* ---------- 分屏小地图：圆点按真实栏位位置摆放 ---------- */
+  .bb-map {
+    position: relative;
+    flex: 0 0 auto;
+    width: 20px;
+    height: 18px;
+  }
+
+  .bb-dot {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--fg-dim);
+    opacity: .45;
+    transform: translate(-50%, -50%);
+    transition: background $t-fast, opacity $t-fast;
+
+    &.ok { background: var(--ok-fg); opacity: 1; }
+    &.bad { background: var(--danger-fg); opacity: 1; }
+    &.pending { background: var(--accent); opacity: 1; }
+  }
+
+  /* 功能标签：去掉展开/收起后靠它说明这一行是「分屏发送」 */
+  .bb-label {
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--fg-dim);
+    white-space: nowrap;
+  }
+
+  /* ---------- 输入行：输入框 + 发送按钮合成一个控件（antd Input.Search 那种一体式） ---------- */
+  .bb-input-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: stretch;
+    height: 34px;
+    padding: 0;
+    overflow: hidden;
+    background: var(--input-bg);
+    border: 1px solid var(--input-border);
+    border-radius: 8px;
+    transition: border-color $t-base, box-shadow $t-base;
+
+    &:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+    }
+  }
+
+  .bb-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    padding: 0 4px 0 12px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--fg);
+    background: transparent;
+    border: none;
+    outline: none;
+
+    &:disabled { opacity: .6; }
+  }
+
+  /* 发送键是输入框右侧的附属区：靠一条分隔线和输入框区分，不再是独立的色块 */
+  .bb-send {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 100%;
+    padding: 0;
+    color: var(--fg-dim);
+    background: transparent;
+    border: none;
+    border-left: 1px solid var(--input-border);
+    cursor: pointer;
+    transition: background $t-fast, color $t-fast, opacity $t-fast;
+
+    &:not(:disabled) {
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
+    }
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+    &:active:not(:disabled) {
+      background: color-mix(in srgb, var(--accent) 26%, transparent);
+    }
+    &:disabled {
+      opacity: .45;
+      cursor: not-allowed;
+    }
+    svg { width: 15px; height: 15px; }
+  }
+
+  .bb-history {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: var(--fg-dim);
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: color $t-fast, background $t-fast;
+
+    &:hover,
+    &.on { color: var(--fg); background: var(--hover); }
+    svg { width: 15px; height: 15px; }
+  }
+
+  /* ---------- 最近发送条（底栏向上长出来的单行区域） ---------- */
+  .bb-history-panel {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    padding: 0 12px;
+    background: var(--bb-panel-bg);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .bb-history-title {
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--fg-dim);
+  }
+
+  .bb-history-empty {
+    flex: 1 1 auto;
+    font-size: 12px;
+    color: var(--fg-dim);
+    opacity: .8;
+  }
+
+  .bb-history-list {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+  }
+
+  .bb-history-chip {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 280px;
+    height: 26px;
+    padding: 0 10px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--fg);
+    background: var(--chip-bg);
+    border: 1px solid transparent;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background $t-fast, border-color $t-fast;
+
+    &:hover {
+      background: var(--chip-hover);
+      border-color: var(--bb-border);
+    }
+  }
+
+  .bb-history-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bb-history-time {
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: var(--fg-dim);
+  }
+
+  .bb-history-clear {
+    flex: 0 0 auto;
+    padding: 3px 8px;
+    font: inherit;
+    font-size: 11px;
+    color: var(--fg-dim);
+    background: transparent;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: color $t-fast, background $t-fast;
+
+    &:hover { color: var(--danger-fg); background: var(--hover); }
+  }
+}
