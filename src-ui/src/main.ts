@@ -4,6 +4,8 @@ import App from './App.vue';
 import './styles/variables.scss';
 import './styles/base.scss';
 import './styles/settings.scss';
+import './styles/broadcast.scss';
+import './styles/bottombar.scss';
 import { installTabDragGlobals } from '@/composables/useTabDrag';
 import { installDividerCleanup } from '@/composables/useDividerDrag';
 

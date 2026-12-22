@@ -13,6 +13,8 @@ import Toolbar from '@/components/Toolbar.vue';
 import DropZones from '@/components/DropZones.vue';
 import SplitDividers from '@/components/SplitDividers.vue';
 import SettingsPanel from '@/components/SettingsPanel.vue';
+import BroadcastPanel from '@/components/BroadcastPanel.vue';
+import BottomBar from '@/components/BottomBar.vue';
 import CustomAddDialog from '@/components/settings/CustomAddDialog.vue';
 
 const appStore = useAppStore();
@@ -88,10 +90,14 @@ function onKeydown(event: KeyboardEvent) {
     return;
   }
 
-  // Esc：先关添加对话框，再关设置面板
+  // Esc：先关添加对话框，再关广播面板，最后关设置面板
   if (event.key === 'Escape') {
     if (overlayStore.customAddOpen) {
       overlayStore.setCustomAdd(false);
+      return;
+    }
+    if (overlayStore.broadcastOpen) {
+      overlayStore.setBroadcast(false);
       return;
     }
     if (overlayStore.settingsOpen) {
@@ -188,6 +194,12 @@ onUnmounted(() => {
 
     <!-- 设置面板 -->
     <SettingsPanel />
+
+    <!-- 广播消息面板 -->
+    <BroadcastPanel />
+
+    <!-- 底部广播输入条（分屏时出现） -->
+    <BottomBar />
 
     <!-- Toast：有站点时压在标签栏上（底部被站点视图盖着），否则贴底 -->
     <div

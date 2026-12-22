@@ -13,6 +13,8 @@ export const useOverlayStore = defineStore('overlay', {
   state: () => ({
     /** 设置面板开着 */
     settingsOpen: false,
+    /** 广播消息面板开着 */
+    broadcastOpen: false,
     /** 「添加网站」对话框开着（顶栏 ＋ 打开，不依赖设置面板） */
     customAddOpen: false,
     /** 打开表单时预填的内容：内置站点的「复制为自定义站点」用它 */
@@ -26,10 +28,16 @@ export const useOverlayStore = defineStore('overlay', {
   actions: {
     /** 按「任何一方要求让位」重新计算，只在结果变化时才发 IPC */
     syncViewYield() {
-      const want = this.settingsOpen || this.customAddOpen || this.dragYielding;
+      const want = this.settingsOpen || this.broadcastOpen || this.customAddOpen || this.dragYielding;
       if (want === this.viewsYielded) return;
       this.viewsYielded = want;
       api.setOverlay(want);
+    },
+
+    /** 打开/关闭广播消息面板 */
+    setBroadcast(open: boolean) {
+      this.broadcastOpen = open;
+      this.syncViewYield();
     },
 
     /** 打开/关闭设置面板 */

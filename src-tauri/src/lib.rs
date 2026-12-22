@@ -10,6 +10,7 @@
 //! 方法名把调用转成 Tauri 的 invoke，所以 index.html 几乎没改。
 
 pub mod autostart;
+pub mod broadcast_msg;
 pub mod commands;
 pub mod config;
 pub mod layout;

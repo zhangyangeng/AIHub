@@ -17,7 +17,12 @@ export default defineConfig({
   },
   clearScreen: false,
   server: {
-    port: 1420,
+    // 这个端口要和 tauri.conf.json 的 build.devUrl、index.html 的 CSP（HMR 的
+    // ws:// 地址）一致，改一处漏一处就热更新不了。
+    // Hyper-V / WSL 会在 Windows 上划走保留端口段（每次重启可能换位置），
+    // 段内的端口绑定报 EACCES。5188 是 5173 附近不常用的口，避开 Vite 默认端口和自动递增。
+    // 查当前保留段：netsh interface ipv4 show excludedportrange protocol=tcp
+    port: 5188,
     strictPort: true,
   },
   build: {
